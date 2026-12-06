@@ -32,6 +32,8 @@ The scripts are defined in the [root manifest](package.json) and [client manifes
 - Prefer Bun for installs, scripts, builds, and tests; use Hono for HTTP routing. Bun loads server `.env` files, so do not add dotenv. Do not commit credentials or local SQLite data.
 - Use strict TypeScript and ESM. Group standard, third-party, then local imports; follow nearby extension and type-only import conventions. Match local formatting rather than reformatting unrelated code. Prefer explicit public return types when they clarify the contract and discriminated unions for distinct states. Use camelCase for variables/functions, PascalCase for types and components, and `UPPER_SNAKE_CASE` for environment keys. Prefer kebab-case for new non-component filenames unless the directory uses a different convention.
 - Check the route, client mapping, and any shared definitions when changing API payloads. Use relevant source and configuration as the authority for current behavior, not unchecked claims in companion guides.
+- **Review stored-field changes:** Trace each changed field from input validation through the database write in create, update, and any upsert or migration. For a migration-only value, verify a normal edit still works on a migrated row and that an attempt to assign the value to an ordinary row is rejected without changing any fields.
+- **Review shared UI calculations:** Trace a summary and its drill-down to their inputs and calculation. If they show the same metric for the same records, have both consume the same derived result. Check that they agree for filtered data and, where relevant, for zero versus missing values.
 
 ## Update and close out
 
