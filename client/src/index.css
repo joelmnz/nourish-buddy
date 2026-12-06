@@ -137,6 +137,11 @@ input, select { font: inherit; }
 .th, .td { padding: 12px 14px; border-bottom: 1px solid var(--border); text-align: left; }
 .th-active-day { background: var(--primary); color: white; font-weight: 700; }
 .tr:hover { background: rgba(31, 41, 55, .4); }
+.timeline-table-wrap { max-width: 100%; overflow-x: auto; }
+.timeline-table th, .timeline-table td { padding: 12px 14px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.timeline-table td:nth-child(2) { min-width: 180px; max-width: 320px; overflow-wrap: anywhere; }
+.timeline-patterns { overflow-wrap: anywhere; }
+.timeline-range { flex-wrap: wrap; }
 
 /* Planner actions responsive */
 .planner-actions-mobile { display: block; }

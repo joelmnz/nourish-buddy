@@ -5,8 +5,10 @@ import { issues } from '../db/schema.ts';
 import { requireAuth } from '../middleware/auth.ts';
 import { eq, desc, or, like, sql, and, gte, lte, inArray } from 'drizzle-orm';
 
+const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value;
+
 const createIssueSchema = z.object({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  date: z.string().refine(validDate),
   title: z.string().min(1).max(255),
   severity: z.number().int().min(0).max(5).nullable().optional(),
   event_type: z.enum(['appointment', 'win', 'hard_moment', 'observation']).nullable().optional(),
@@ -14,7 +16,7 @@ const createIssueSchema = z.object({
 });
 
 const updateIssueSchema = z.object({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  date: z.string().refine(validDate).optional(),
   title: z.string().min(1).max(255).optional(),
   severity: z.number().int().min(0).max(5).nullable().optional(),
   event_type: z.enum(['appointment', 'win', 'hard_moment', 'observation', 'legacy']).nullable().optional(),
@@ -96,7 +98,6 @@ issuesRoutes.get('/', async (c) => {
 issuesRoutes.get('/patterns', async (c) => {
   const from = c.req.query('from') ?? '';
   const to = c.req.query('to') ?? '';
-  const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value;
   if (!validDate(from) || !validDate(to) || from > to) return c.json({ error: 'Invalid date range' }, 400);
   const db = await getDb();
   const records = await db.select().from(issues).where(and(gte(issues.date, from), lte(issues.date, to), inArray(issues.eventType, ['hard_moment', 'legacy']))).orderBy(desc(issues.date), desc(issues.id));

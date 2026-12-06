@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { api } from '../lib/api';
 import { getLocalDateString } from '../lib/date-utils';
 import type { EventType, Issue } from '../../../shared/types';
@@ -36,7 +36,7 @@ function IssueForm({ issue, onSave, onCancel }: { issue?: Issue; onSave: () => v
     <form onSubmit={handleSubmit} className="space-y-4">
       {error && <p role="alert">{error}</p>}
       <div><label htmlFor="event-date">Date *</label><input id="event-date" className="input" type="date" value={date} onChange={e => setDate(e.target.value)} required /></div>
-      <div><label htmlFor="event-title">Title *</label><input id="event-title" className="input" value={title} onChange={e => setTitle(e.target.value)} maxLength={255} required /></div>
+      <div><label htmlFor="event-title">Title *</label><input id="event-title" className="input" autoFocus value={title} onChange={e => setTitle(e.target.value)} maxLength={255} required /></div>
       <div><label htmlFor="event-type">Event type (optional)</label><select id="event-type" className="input" value={type} onChange={e => setType(e.target.value as EventType | '')}>
         <option value="">Not specified</option>{issue?.eventType === 'legacy' && <option value="legacy">Legacy issue</option>}
         <option value="appointment">Appointment</option><option value="win">Win</option><option value="hard_moment">Hard moment</option><option value="observation">Observation</option>
@@ -67,13 +67,17 @@ export default function IssuesPage() {
   const [from, setFrom] = useState(() => { const d = new Date(); d.setDate(d.getDate() - 27); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
   const [revision, setRevision] = useState(0);
 
-  const load = useCallback(async () => {
+  useEffect(() => {
+    let active = true;
     setListLoading(true);
-    try { const data = await api.issues.list({ page, per_page: perPage, search }); setIssues(data.issues); setTotalPages(data.pagination.total_pages); setTotal(data.pagination.total); setListError(''); }
-    catch { setListError('Could not load timeline entries. Check your connection and retry.'); }
-    finally { setListLoading(false); }
-  }, [page, perPage, search]);
-  useEffect(() => { void load(); }, [load, revision]);
+    api.issues.list({ page, per_page: perPage, search }).then(data => {
+      if (!active) return;
+      const lastPage = Math.max(1, data.pagination.total_pages);
+      if (page > lastPage) { setPage(lastPage); return; }
+      setIssues(data.issues); setTotalPages(data.pagination.total_pages); setTotal(data.pagination.total); setListError('');
+    }).catch(() => { if (active) setListError('Could not load timeline entries. Check your connection and retry.'); }).finally(() => { if (active) setListLoading(false); });
+    return () => { active = false; };
+  }, [page, perPage, search, revision]);
   useEffect(() => {
     let active = true;
     setPatternLoading(true);
@@ -87,23 +91,25 @@ export default function IssuesPage() {
   }
   return <div>
     <h1 className="h1 mb-4">Timeline</h1>
-    <section className="card padded mb-4" aria-labelledby="patterns-title">
+    {!showForm && <button className="btn btn-primary mb-4" onClick={() => { setEditing(undefined); setShowForm(true); }}>New event</button>}
+    {showForm && <IssueForm key={editing?.id ?? 'new'} issue={editing} onCancel={() => setShowForm(false)} onSave={() => { setShowForm(false); refresh(); }} />}
+    <section className="card padded mb-4 timeline-patterns" aria-labelledby="patterns-title">
       <h2 id="patterns-title" className="h2">Logged hard moments by weekday</h2>
       <p>Inclusive date range. Legacy issues are included as hard moments for this view; untyped events, appointments, wins and observations are not. These are logged patterns, not causes. Few or no entries do not imply an absence of hard moments.</p>
-      <div className="row gap-4"><div><label htmlFor="pattern-from">From</label><input id="pattern-from" type="date" className="input" value={from} onChange={e => { setFrom(e.target.value); setSelected(null); }} /></div><div><label htmlFor="pattern-to">To</label><input id="pattern-to" type="date" className="input" value={to} onChange={e => { setTo(e.target.value); setSelected(null); }} /></div></div>
+      <div className="row gap-4 timeline-range"><div><label htmlFor="pattern-from">From</label><input id="pattern-from" type="date" className="input" value={from} onChange={e => { setFrom(e.target.value); setSelected(null); }} /></div><div><label htmlFor="pattern-to">To</label><input id="pattern-to" type="date" className="input" value={to} onChange={e => { setTo(e.target.value); setSelected(null); }} /></div></div>
       {patternLoading ? <p>Loading patterns…</p> : patternError ? <p role="alert">{patternError} <button className="btn btn-ghost" onClick={refresh}>Retry</button></p> : <>
         <p>Mean impact includes scored entries only (including zero); unscored entries count as moments but not in the mean.</p>
-        <div className="table"><table><thead><tr><th>Weekday</th><th>Moments</th><th>Mean impact (scored)</th></tr></thead><tbody>{weekdays.map((name, i) => {
+        <div className="timeline-table-wrap"><table className="table timeline-table"><thead><tr><th>Weekday</th><th>Moments</th><th>Mean impact (scored)</th></tr></thead><tbody>{weekdays.map((name, i) => {
           const summary = summarizeWeekday(records, i);
           return <tr key={name}><td><button className="btn btn-ghost" aria-pressed={selected === i} onClick={() => setSelected(i)}>{name}</button></td><td>{summary.count}</td><td>{summary.mean !== null ? `${summary.mean.toFixed(1)} / 5 (${summary.scored})` : 'No scores'}</td></tr>;
         })}</tbody></table></div>
         {selected !== null && <div><h3>{weekdays[selected]} records</h3><button className="btn btn-ghost" onClick={() => setSelected(null)}>Clear weekday filter</button>{summarizeWeekday(records, selected).count === 0 ? <p>No matching records.</p> : <ul>{summarizeWeekday(records, selected).matches.map(r => <li key={r.id}>{displayDate(r.date)} — {r.title} ({labels[r.event_type]}, {r.severity === null ? 'unscored' : `impact ${r.severity}/5`}){r.description && ` — ${r.description}`}</li>)}</ul>}</div>}
       </>}
     </section>
-    {showForm ? <IssueForm issue={editing} onCancel={() => setShowForm(false)} onSave={() => { setShowForm(false); refresh(); }} /> : <>
-      <div className="card padded mb-4"><div className="row gap-4"><div><label htmlFor="search">Search title or description</label><input id="search" className="input" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></div><button className="btn btn-primary" onClick={() => { setEditing(undefined); setShowForm(true); }}>New event</button></div></div>
-      {listError && <p role="alert">{listError} <button className="btn btn-ghost" onClick={() => void load()}>Retry</button></p>}
-      <div className="card">{listLoading ? <p className="padded">Loading timeline…</p> : listError ? null : issues.length === 0 ? <p className="padded">No entries found.</p> : <table className="table"><thead><tr><th>Date</th><th>Title</th><th>Type</th><th>Impact</th><th>Actions</th></tr></thead><tbody>{issues.map(issue => <tr key={issue.id}><td>{displayDate(issue.date)}</td><td>{issue.title}{issue.description && <p>{issue.description}</p>}</td><td>{issue.eventType ? labels[issue.eventType] : 'Not specified'}</td><td>{issue.severity ?? '—'}</td><td><button className="btn btn-ghost" onClick={() => { setEditing(issue); setShowForm(true); }}>Edit</button> <button className="btn btn-danger" onClick={() => void remove(issue)}>Delete</button></td></tr>)}</tbody></table>}</div>
+    {!showForm && <>
+      <div className="card padded mb-4"><label htmlFor="search">Search title or description</label><input id="search" className="input" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></div>
+      {listError && <p role="alert">{listError} <button className="btn btn-ghost" onClick={refresh}>Retry</button></p>}
+      <div className="card">{listLoading ? <p className="padded">Loading timeline…</p> : listError ? null : issues.length === 0 ? <p className="padded">No entries found.</p> : <div className="timeline-table-wrap"><table className="table timeline-table"><thead><tr><th>Date</th><th>Title</th><th>Type</th><th>Impact</th><th>Actions</th></tr></thead><tbody>{issues.map(issue => <tr key={issue.id}><td>{displayDate(issue.date)}</td><td>{issue.title}{issue.description && <p>{issue.description}</p>}</td><td>{issue.eventType ? labels[issue.eventType] : 'Not specified'}</td><td>{issue.severity ?? '—'}</td><td><button className="btn btn-ghost" onClick={() => { setEditing(issue); setShowForm(true); }}>Edit</button> <button className="btn btn-danger" onClick={() => void remove(issue)}>Delete</button></td></tr>)}</tbody></table></div>}</div>
       <div className="card padded mt-4"><label htmlFor="per-page">Per page</label> <select id="per-page" value={perPage} onChange={e => { setPerPage(Number(e.target.value)); setPage(1); }}><option>10</option><option>25</option><option>50</option></select> <button className="btn btn-ghost" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Previous</button> Page {page} of {Math.max(1, totalPages)} ({total} total) <button className="btn btn-ghost" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>Next</button></div>
     </>}
   </div>;
