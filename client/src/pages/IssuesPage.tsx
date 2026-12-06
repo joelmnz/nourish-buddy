@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { api } from '../lib/api';
 import { getLocalDateString } from '../lib/date-utils';
 import type { EventType, Issue } from '../../../shared/types';
@@ -66,6 +66,8 @@ export default function IssuesPage() {
   const [to, setTo] = useState(getLocalDateString);
   const [from, setFrom] = useState(() => { const d = new Date(); d.setDate(d.getDate() - 27); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
   const [revision, setRevision] = useState(0);
+  const summaries = useMemo(() => weekdays.map((_, i) => summarizeWeekday(records, i)), [records]);
+  const selectedSummary = selected === null ? null : summaries[selected];
 
   useEffect(() => {
     let active = true;
@@ -100,10 +102,10 @@ export default function IssuesPage() {
       {patternLoading ? <p>Loading patterns…</p> : patternError ? <p role="alert">{patternError} <button className="btn btn-ghost" onClick={refresh}>Retry</button></p> : <>
         <p>Mean impact includes scored entries only (including zero); unscored entries count as moments but not in the mean.</p>
         <div className="timeline-table-wrap"><table className="table timeline-table"><thead><tr><th>Weekday</th><th>Moments</th><th>Mean impact (scored)</th></tr></thead><tbody>{weekdays.map((name, i) => {
-          const summary = summarizeWeekday(records, i);
+          const summary = summaries[i];
           return <tr key={name}><td><button className="btn btn-ghost" aria-pressed={selected === i} onClick={() => setSelected(i)}>{name}</button></td><td>{summary.count}</td><td>{summary.mean !== null ? `${summary.mean.toFixed(1)} / 5 (${summary.scored})` : 'No scores'}</td></tr>;
         })}</tbody></table></div>
-        {selected !== null && <div><h3>{weekdays[selected]} records</h3><button className="btn btn-ghost" onClick={() => setSelected(null)}>Clear weekday filter</button>{summarizeWeekday(records, selected).count === 0 ? <p>No matching records.</p> : <ul>{summarizeWeekday(records, selected).matches.map(r => <li key={r.id}>{displayDate(r.date)} — {r.title} ({labels[r.event_type]}, {r.severity === null ? 'unscored' : `impact ${r.severity}/5`}){r.description && ` — ${r.description}`}</li>)}</ul>}</div>}
+        {selected !== null && selectedSummary && <div><h3>{weekdays[selected]} records</h3><button className="btn btn-ghost" onClick={() => setSelected(null)}>Clear weekday filter</button>{selectedSummary.count === 0 ? <p>No matching records.</p> : <ul>{selectedSummary.matches.map(r => <li key={r.id}>{displayDate(r.date)} — {r.title} ({labels[r.event_type]}, {r.severity === null ? 'unscored' : `impact ${r.severity}/5`}){r.description && ` — ${r.description}`}</li>)}</ul>}</div>}
       </>}
     </section>
     {!showForm && <>

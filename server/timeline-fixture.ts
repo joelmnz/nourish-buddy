@@ -46,12 +46,31 @@ assert.equal(search.issues[0]?.id, 17);
 assert.equal((await request('', 'POST', { title: 'Invalid', date: '2024-02-30' })).status, 400);
 assert.equal((await request('/17', 'PUT', { date: '2023-02-29' })).status, 400);
 assert.equal((await request('', 'POST', { title: 'Leap day', date: '2024-02-29' })).status, 201);
-assert.equal((await request('/17', 'PUT', { title: 'Edited' })).status, 200);
-let legacy = await (await request('/17')).json() as { severity: number | null; event_type: string };
-assert.equal(legacy.severity, 0); assert.equal(legacy.event_type, 'legacy');
+assert.equal((await request('/17', 'PUT', { title: 'Edited', event_type: 'legacy' })).status, 200);
+let legacy = await (await request('/17')).json() as { title: string; severity: number | null; event_type: string };
+assert.equal(legacy.title, 'Edited'); assert.equal(legacy.severity, 0); assert.equal(legacy.event_type, 'legacy');
 assert.equal((await request('/17', 'PUT', { severity: null })).status, 200);
 legacy = await (await request('/17')).json() as typeof legacy; assert.equal(legacy.severity, null);
 assert.equal((await request('/17', 'PUT', { severity: 0 })).status, 200);
+assert.equal((await request('/9999', 'PUT', { event_type: 'legacy' })).status, 404);
+assert.equal((await request('', 'POST', { title: 'Forbidden legacy', date: '2024-01-08', event_type: 'legacy' })).status, 400);
+const created = await (await request('', 'POST', { title: 'Separate', date: '2024-01-08', event_type: 'win', severity: 0 })).json() as { issue: { id: number } };
+const separateUrl = `/${created.issue.id}`;
+const before = await (await request(separateUrl)).json();
+const rejected = await request(separateUrl, 'PUT', { event_type: 'legacy', title: 'Must not change' });
+assert.equal(rejected.status, 400);
+assert.match((await rejected.json() as { error: string }).error, /legacy/i);
+assert.deepEqual(await (await request(separateUrl)).json(), before);
+assert.equal((await request(separateUrl, 'PUT', { event_type: 'observation' })).status, 200);
+let separate = await (await request(separateUrl)).json() as { event_type: string | null; severity: number | null };
+assert.equal(separate.event_type, 'observation'); assert.equal(separate.severity, 0);
+assert.equal((await request(separateUrl, 'PUT', { event_type: null, severity: null })).status, 200);
+separate = await (await request(separateUrl)).json() as typeof separate;
+assert.equal(separate.event_type, null); assert.equal(separate.severity, null);
+assert.equal((await request('/23', 'PUT', { event_type: 'win' })).status, 200);
+assert.equal((await (await request('/23')).json() as { event_type: string }).event_type, 'win');
+assert.equal((await request('/23', 'PUT', { event_type: null })).status, 200);
+assert.equal((await (await request('/23')).json() as { event_type: string | null }).event_type, null);
 for (const [title, date, event_type, severity] of [
   ['Appointment', '2024-01-08', 'appointment', null], ['Win', '2024-01-08', 'win', null],
   ['Intense', '2024-01-08', 'hard_moment', 5], ['Mild one', '2024-01-09', 'hard_moment', 1],
@@ -67,9 +86,10 @@ for (const [title, date, event_type, severity] of [
 }
 assert.equal((await request('/patterns?from=2024-02-01&to=2024-01-01')).status, 400);
 const historic = await (await request('/patterns?from=2024-01-01&to=2024-01-02')).json() as { records: Array<{ id: number }> };
-assert.deepEqual(historic.records.map(r => r.id), [23, 17]);
+assert.deepEqual(historic.records.map(r => r.id), [17]);
 const pattern = await (await request('/patterns?from=2024-01-08&to=2024-01-16')).json() as { records: Array<{ title: string; date: string; severity: number | null }> };
 assert.equal(pattern.records.length, 5);
+assert.ok(!pattern.records.some(r => r.title === 'Forbidden legacy' || r.title === 'Must not change' || r.title === 'Separate'));
 const monday = summarizeWeekday(pattern.records, 1); const tuesday = summarizeWeekday(pattern.records, 2);
 assert.equal(monday.count, 1); assert.equal(monday.mean, 5);
 assert.equal(tuesday.count, 4); assert.equal(tuesday.scored, 3); assert.equal(tuesday.mean, 2 / 3);

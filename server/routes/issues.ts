@@ -200,8 +200,12 @@ issuesRoutes.put('/:id', async (c) => {
     .where(eq(issues.id, id))
     .limit(1);
 
-  if (existing.length === 0) {
+  const existingRecord = existing[0];
+  if (!existingRecord) {
     return c.json({ error: 'Issue not found' }, 404);
+  }
+  if (validation.data.event_type === 'legacy' && existingRecord.eventType !== 'legacy') {
+    return c.json({ error: 'Legacy classification is reserved for migrated issues' }, 400);
   }
 
   // Update issue
@@ -219,7 +223,7 @@ issuesRoutes.put('/:id', async (c) => {
   if (validation.data.date !== undefined) updates.date = validation.data.date;
   if (validation.data.title !== undefined) updates.title = validation.data.title;
   if (validation.data.severity !== undefined) updates.severity = validation.data.severity;
-  if (validation.data.event_type !== undefined) updates.eventType = validation.data.event_type;
+  if (validation.data.event_type !== undefined && validation.data.event_type !== 'legacy') updates.eventType = validation.data.event_type;
   if (validation.data.description !== undefined) updates.description = validation.data.description;
 
   await db
