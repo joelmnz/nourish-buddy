@@ -1,0 +1,1 @@
+Baseline rejects the new valid unscored case: NOT NULL constraint failed: issues.severity

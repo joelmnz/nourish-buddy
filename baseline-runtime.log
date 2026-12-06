@@ -1,0 +1,4 @@
+186a9c456731998e036d977f13c167209c14f747
+Baseline bundled Bun server health: 200
+Baseline bundled Bun server /issues: 500
+TypeError: serveStatic({
