@@ -1,0 +1,124 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load remote build context
+#1 DONE 0.0s
+
+#2 copy /context /
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/oven/bun:1
+#3 DONE 1.0s
+
+#4 [internal] load metadata for docker.io/oven/bun:1-slim
+#4 DONE 1.0s
+
+#5 [client-builder  1/10] FROM docker.io/oven/bun:1@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18
+#5 DONE 0.0s
+
+#6 [stage-2 1/9] FROM docker.io/oven/bun:1-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643
+#6 DONE 0.0s
+
+#7 [client-builder  2/10] WORKDIR /app
+#7 CACHED
+
+#8 [client-builder  3/10] COPY package.json bun.lock ./
+#8 CACHED
+
+#9 [client-builder  6/10] WORKDIR /app/client
+#9 CACHED
+
+#10 [client-builder  5/10] COPY client/package.json client/bun.lock ./client/
+#10 CACHED
+
+#11 [client-builder  4/10] RUN bun install --frozen-lockfile
+#11 CACHED
+
+#12 [client-builder  7/10] RUN bun install --frozen-lockfile
+#12 CACHED
+
+#13 [client-builder  8/10] COPY shared/ /app/shared/
+#13 DONE 0.1s
+
+#14 [server-builder 5/7] COPY server/ /app/server/
+#14 DONE 0.1s
+
+#15 [server-builder 6/7] COPY shared/ /app/shared/
+#15 DONE 0.1s
+
+#16 [client-builder  9/10] COPY client/ /app/client/
+#16 DONE 0.1s
+
+#17 [client-builder 10/10] RUN bun run build
+#17 ...
+
+#18 [server-builder 7/7] RUN bun run build:server
+#18 0.220 $ bun build server/index.ts --target=bun --outdir=dist
+#18 0.261 Bundled 341 modules in 38ms
+#18 0.261 
+#18 0.261   index.js  0.76 MB  (entry point)
+#18 0.261 
+#18 DONE 0.3s
+
+#19 [stage-2 2/9] WORKDIR /app
+#19 CACHED
+
+#20 [stage-2 3/9] COPY package.json bun.lock ./
+#20 CACHED
+
+#21 [stage-2 4/9] RUN bun install --frozen-lockfile --production
+#21 CACHED
+
+#17 [client-builder 10/10] RUN bun run build
+#17 0.226 $ tsc -b && vite build
+#17 ...
+
+#22 [stage-2 5/9] COPY --from=server-builder /app/dist /app/dist
+#22 DONE 0.0s
+
+#23 [stage-2 6/9] COPY --from=server-builder /app/shared /app/shared
+#23 DONE 0.1s
+
+#17 [client-builder 10/10] RUN bun run build
+#17 4.840 vite v7.3.8 building client environment for production...
+#17 5.070 transforming...
+#17 6.123 ../node_modules/zod/v4/core/util.js (400:0): A comment
+#17 6.123 
+#17 6.123 "// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+#17 6.123 
+#17 6.123 in "../node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+#17 6.135 ../node_modules/zod/v4/core/regexes.js (74:0): A comment
+#17 6.135 
+#17 6.135 "/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+#17 6.135  * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+#17 6.135  * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+#17 6.135 
+#17 6.135 in "../node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+#17 8.017 ✓ 421 modules transformed.
+#17 8.586 rendering chunks...
+#17 8.600 computing gzip size...
+#17 8.624 dist/index.html                   0.72 kB │ gzip:   0.41 kB
+#17 8.624 dist/assets/index-D7wu8pIb.css   10.58 kB │ gzip:   2.75 kB
+#17 8.624 dist/assets/index-D8q50hPD.js   716.32 kB │ gzip: 228.57 kB
+#17 8.624 
+#17 8.624 (!) Some chunks are larger than 500 kB after minification. Consider:
+#17 8.624 - Using dynamic import() to code-split the application
+#17 8.624 - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+#17 8.624 - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+#17 8.625 ✓ built in 3.72s
+#17 DONE 9.2s
+
+#24 [stage-2 7/9] COPY --from=client-builder /app/client/dist /app/client/dist
+#24 DONE 0.1s
+
+#25 [stage-2 8/9] RUN useradd --system --uid 99 --gid 100 --no-create-home bunuser
+#25 DONE 0.2s
+
+#26 [stage-2 9/9] RUN mkdir -p /app/data &&     chown -R bunuser:users /app /app/data
+#26 DONE 21.7s
+
+#27 exporting to image
+#27 exporting layers
+#27 exporting layers 1.4s done
+#27 writing image sha256:4d54805d2df1df347513f05f421483431f5c8828bc62a0b0b0355c18d3d7fbcc done
+#27 naming to docker.io/library/nourish-buddy:timeline-4ee2838 done
+#27 DONE 1.4s
