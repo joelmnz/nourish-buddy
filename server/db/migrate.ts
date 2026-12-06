@@ -213,13 +213,37 @@ export async function runMigrations() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       date TEXT NOT NULL,
       title TEXT NOT NULL,
-      severity INTEGER NOT NULL CHECK(severity BETWEEN 0 AND 5),
+      severity INTEGER CHECK(severity BETWEEN 0 AND 5),
+      event_type TEXT CHECK(event_type IN ('appointment','win','hard_moment','observation','legacy')),
       description TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )
   `);
 
+  const issueCols = sqlite.query(`PRAGMA table_info('issues')`).all() as Array<{ name: string; notnull: number }>;
+  if (!issueCols.some((c) => c.name === 'event_type') || issueCols.find((c) => c.name === 'severity')?.notnull) {
+    sqlite.transaction(() => {
+      const seq = sqlite.query(`SELECT seq FROM sqlite_sequence WHERE name = 'issues'`).get() as { seq: number } | null;
+      sqlite.run(`CREATE TABLE issues_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, title TEXT NOT NULL,
+        severity INTEGER CHECK(severity BETWEEN 0 AND 5),
+        event_type TEXT CHECK(event_type IN ('appointment','win','hard_moment','observation','legacy')),
+        description TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`);
+      const typeExpression = issueCols.some((c) => c.name === 'event_type') ? 'event_type' : "'legacy'";
+      sqlite.run(`INSERT INTO issues_new (id, date, title, severity, event_type, description, created_at, updated_at)
+        SELECT id, date, title, severity, ${typeExpression}, description, created_at, updated_at FROM issues`);
+      sqlite.run(`DROP TABLE issues`);
+      sqlite.run(`ALTER TABLE issues_new RENAME TO issues`);
+      sqlite.run(`CREATE INDEX idx_issues_date ON issues(date DESC)`);
+      if (seq) {
+        sqlite.run(`UPDATE sqlite_sequence SET seq = max(seq, ?) WHERE name = 'issues'`, [seq.seq]);
+        sqlite.run(`INSERT INTO sqlite_sequence (name, seq) SELECT 'issues', ? WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'issues')`, [seq.seq]);
+      }
+    })();
+  }
   sqlite.run(`CREATE INDEX IF NOT EXISTS idx_issues_date ON issues(date DESC)`);
 
   sqlite.run(`

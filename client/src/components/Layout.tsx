@@ -161,7 +161,7 @@ export default function Layout() {
             {isFeatureEnabled('TODAY') && <NavLink to="/today" aria-label="Today" title="Today" className={({ isActive }) => isActive ? 'active' : ''}><IconToday /></NavLink>}
             {isFeatureEnabled('PLANNER') && <NavLink to="/planner" aria-label="Planner" title="Planner" className={({ isActive }) => isActive ? 'active' : ''}><IconPlanner /></NavLink>}
             {isFeatureEnabled('RECIPES') && <NavLink to="/recipes" aria-label="Recipes" title="Recipes" className={({ isActive }) => isActive ? 'active' : ''}><IconRecipes /></NavLink>}
-            {isFeatureEnabled('ISSUES') && <NavLink to="/issues" aria-label="Issues" title="Issues" className={({ isActive }) => isActive ? 'active' : ''}><IconIssues /></NavLink>}
+            {isFeatureEnabled('ISSUES') && <NavLink to="/issues" aria-label="Timeline" title="Timeline" className={({ isActive }) => isActive ? 'active' : ''}><IconIssues /></NavLink>}
             {isFeatureEnabled('HISTORY') && <NavLink to="/history" aria-label="History" title="History" className={({ isActive }) => isActive ? 'active' : ''}><IconHistory /></NavLink>}
             {isFeatureEnabled('WEIGHTS') && <NavLink to="/weights" aria-label="Weights" title="Weights" className={({ isActive }) => isActive ? 'active' : ''}><IconWeights /></NavLink>}
             <div className="overflow-menu" ref={menuRef}>
@@ -200,7 +200,7 @@ export default function Layout() {
             {isFeatureEnabled('RECIPES') && <NavLink to="/recipes" className={({ isActive }) => isActive ? 'active' : ''}>Recipes</NavLink>}
             {isFeatureEnabled('HISTORY') && <NavLink to="/history" className={({ isActive }) => isActive ? 'active' : ''}>History</NavLink>}
             {isFeatureEnabled('WEIGHTS') && <NavLink to="/weights" className={({ isActive }) => isActive ? 'active' : ''}>Weights</NavLink>}
-            {isFeatureEnabled('ISSUES') && <NavLink to="/issues" className={({ isActive }) => isActive ? 'active' : ''}>Issues</NavLink>}
+            {isFeatureEnabled('ISSUES') && <NavLink to="/issues" className={({ isActive }) => isActive ? 'active' : ''}>Timeline</NavLink>}
             <NavLink to="/settings" className={({ isActive }) => isActive ? 'active' : ''}>Settings</NavLink>
           </div>
           <button onClick={logout} className="btn btn-ghost logout-desktop">Logout</button>

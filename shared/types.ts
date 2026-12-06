@@ -130,11 +130,14 @@ export interface WeightStats {
   kg: number;
 }
 
+export type EventType = 'appointment' | 'win' | 'hard_moment' | 'observation' | 'legacy';
+
 export interface Issue {
   id: number;
   date: string;
   title: string;
-  severity: number;
+  severity: number | null;
+  eventType: EventType | null;
   description: string | null;
   createdAt: string;
   updatedAt: string;

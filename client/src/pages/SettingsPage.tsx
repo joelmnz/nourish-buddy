@@ -11,7 +11,7 @@ const FEATURE_CONFIG: Array<{ key: FeatureKey; title: string; description: strin
   { key: 'RECIPES', title: 'Recipes', description: 'Recipe management' },
   { key: 'HISTORY', title: 'History', description: 'Meal history logs' },
   { key: 'WEIGHTS', title: 'Weights', description: 'Weight tracking' },
-  { key: 'ISSUES', title: 'Issues', description: 'Health issue tracking' },
+  { key: 'ISSUES', title: 'Timeline', description: 'Log events and view hard moment patterns' },
 ];
 
 function urlBase64ToUint8Array(base64String?: string) {

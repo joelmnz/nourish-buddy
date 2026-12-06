@@ -1,356 +1,110 @@
 import { useState, useEffect, useCallback } from 'react';
 import { api } from '../lib/api';
 import { getLocalDateString } from '../lib/date-utils';
-import type { Issue } from '../../../shared/types';
-import IssuesByDayBar from '../components/IssuesByDayBar';
+import type { EventType, Issue } from '../../../shared/types';
+import { summarizeWeekday } from '../../../shared/timeline-patterns';
 
-interface IssueFormProps {
-  issue?: Issue;
-  onSave: () => void;
-  onCancel: () => void;
-}
+const labels: Record<EventType, string> = { appointment: 'Appointment', win: 'Win', hard_moment: 'Hard moment', observation: 'Observation', legacy: 'Legacy issue' };
+const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const displayDate = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', dateStyle: 'medium' });
+type PatternRecord = Awaited<ReturnType<typeof api.issues.patterns>>['records'][number];
 
-function IssueForm({ issue, onSave, onCancel }: IssueFormProps) {
-  const [date, setDate] = useState(issue?.date || getLocalDateString());
-  const [title, setTitle] = useState(issue?.title || '');
-  const [severity, setSeverity] = useState(issue?.severity?.toString() || '0');
-  const [description, setDescription] = useState(issue?.description || '');
+function IssueForm({ issue, onSave, onCancel }: { issue?: Issue; onSave: () => void; onCancel: () => void }) {
+  const [date, setDate] = useState(issue?.date ?? getLocalDateString());
+  const [title, setTitle] = useState(issue?.title ?? '');
+  const [type, setType] = useState<EventType | ''>(issue?.eventType ?? '');
+  const [severity, setSeverity] = useState(issue?.severity?.toString() ?? '');
+  const [description, setDescription] = useState(issue?.description ?? '');
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!title || !date) return;
-
     setSubmitting(true);
+    setError('');
     try {
-      const data = {
-        date,
-        title,
-        severity: parseInt(severity, 10),
-        description: description || undefined,
-      };
-
-      if (issue) {
-        await api.issues.update(issue.id, data);
-      } else {
-        await api.issues.create(data);
-      }
+      const data = { date, title, severity: severity === '' ? null : Number(severity), description: description || null, event_type: type || null };
+      if (issue) await api.issues.update(issue.id, data);
+      else await api.issues.create({ ...data, event_type: data.event_type === 'legacy' ? null : data.event_type });
       onSave();
-    } catch (error) {
-      console.error('Failed to save issue:', error);
-      alert('Failed to save issue');
-    } finally {
-      setSubmitting(false);
-    }
+    } catch {
+      setError('Could not save this event. Check your connection and try again; your edits are still here.');
+    } finally { setSubmitting(false); }
   }
-
-  return (
-    <div className="card padded mb-4">
-      <h2 className="h2">{issue ? 'Edit Issue' : 'New Issue'}</h2>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label htmlFor="date" className="text-sm text-muted mb-2">Date *</label>
-          <input
-            id="date"
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            required
-            className="input"
-          />
-        </div>
-        <div>
-          <label htmlFor="title" className="text-sm text-muted mb-2">Title *</label>
-          <input
-            id="title"
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            required
-            placeholder="Brief description of the issue"
-            className="input"
-            maxLength={255}
-          />
-        </div>
-        <div>
-          <label htmlFor="severity" className="text-sm text-muted mb-2">Severity * (0-5)</label>
-          <input
-            id="severity"
-            type="number"
-            min="0"
-            max="5"
-            value={severity}
-            onChange={(e) => setSeverity(e.target.value)}
-            required
-            className="input"
-          />
-        </div>
-        <div>
-          <label htmlFor="description" className="text-sm text-muted mb-2">Description</label>
-          <textarea
-            id="description"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Detailed notes (optional)"
-            className="input"
-            rows={4}
-            style={{ resize: 'vertical' }}
-          />
-        </div>
-        <div className="row gap-4">
-          <button type="submit" disabled={submitting} className={`btn ${submitting ? 'btn-ghost' : 'btn-primary'}`}>
-            {submitting ? 'Saving...' : 'Save'}
-          </button>
-          <button type="button" onClick={onCancel} className="btn btn-ghost">
-            Cancel
-          </button>
-        </div>
-      </form>
-    </div>
-  );
+  return <div className="card padded mb-4">
+    <h2 className="h2">{issue ? 'Edit event' : 'New event'}</h2>
+    <form onSubmit={handleSubmit} className="space-y-4">
+      {error && <p role="alert">{error}</p>}
+      <div><label htmlFor="event-date">Date *</label><input id="event-date" className="input" type="date" value={date} onChange={e => setDate(e.target.value)} required /></div>
+      <div><label htmlFor="event-title">Title *</label><input id="event-title" className="input" value={title} onChange={e => setTitle(e.target.value)} maxLength={255} required /></div>
+      <div><label htmlFor="event-type">Event type (optional)</label><select id="event-type" className="input" value={type} onChange={e => setType(e.target.value as EventType | '')}>
+        <option value="">Not specified</option>{issue?.eventType === 'legacy' && <option value="legacy">Legacy issue</option>}
+        <option value="appointment">Appointment</option><option value="win">Win</option><option value="hard_moment">Hard moment</option><option value="observation">Observation</option>
+      </select></div>
+      <div><label htmlFor="event-severity">Impact (0–5, optional)</label><input id="event-severity" className="input" type="number" min="0" max="5" step="1" value={severity} onChange={e => setSeverity(e.target.value)} /></div>
+      <div><label htmlFor="event-description">Description (optional)</label><textarea id="event-description" className="input" value={description} onChange={e => setDescription(e.target.value)} rows={4} /></div>
+      <div className="row gap-4"><button className="btn btn-primary" disabled={submitting}>{submitting ? 'Saving…' : 'Save'}</button><button type="button" onClick={onCancel} className="btn btn-ghost">Cancel</button></div>
+    </form>
+  </div>;
 }
 
 export default function IssuesPage() {
   const [issues, setIssues] = useState<Issue[]>([]);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
   const [totalPages, setTotalPages] = useState(0);
   const [total, setTotal] = useState(0);
   const [showForm, setShowForm] = useState(false);
-  const [editingIssue, setEditingIssue] = useState<Issue | undefined>();
-  const [days, setDays] = useState<number>(14);
-  const [totals, setTotals] = useState<Array<{ date: string; total: number }>>([]);
+  const [editing, setEditing] = useState<Issue>();
+  const [listError, setListError] = useState('');
+  const [listLoading, setListLoading] = useState(true);
+  const [patternError, setPatternError] = useState('');
+  const [patternLoading, setPatternLoading] = useState(true);
+  const [records, setRecords] = useState<PatternRecord[]>([]);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [to, setTo] = useState(getLocalDateString);
+  const [from, setFrom] = useState(() => { const d = new Date(); d.setDate(d.getDate() - 27); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
+  const [revision, setRevision] = useState(0);
 
-  const loadIssues = useCallback(async () => {
-    try {
-      setLoading(true);
-      const data = await api.issues.list({ page, per_page: perPage, search: search || undefined });
-      setIssues(data.issues);
-      setTotalPages(data.pagination.total_pages);
-      setTotal(data.pagination.total);
-    } catch (error) {
-      console.error('Failed to load issues:', error);
-    } finally {
-      setLoading(false);
-    }
+  const load = useCallback(async () => {
+    setListLoading(true);
+    try { const data = await api.issues.list({ page, per_page: perPage, search }); setIssues(data.issues); setTotalPages(data.pagination.total_pages); setTotal(data.pagination.total); setListError(''); }
+    catch { setListError('Could not load timeline entries. Check your connection and retry.'); }
+    finally { setListLoading(false); }
   }, [page, perPage, search]);
-
+  useEffect(() => { void load(); }, [load, revision]);
   useEffect(() => {
-    loadIssues();
-  }, [loadIssues]);
-
-  useEffect(() => {
-    loadTotals(days);
-  }, [days]);
-
-  async function loadTotals(d: number) {
-    try {
-      const res = await api.stats.issuesByDay(d);
-      setTotals(res.totals);
-    } catch (error) {
-      console.error('Failed to load issue totals:', error);
-    }
+    let active = true;
+    setPatternLoading(true);
+    api.issues.patterns(from, to).then(data => { if (active) { setRecords(data.records); setPatternError(''); } }).catch(() => { if (active) { setRecords([]); setPatternError('Could not load patterns. Check the date range or connection and retry.'); } }).finally(() => { if (active) setPatternLoading(false); });
+    return () => { active = false; };
+  }, [from, to, revision]);
+  function refresh() { setRevision(n => n + 1); }
+  async function remove(issue: Issue) {
+    if (!confirm(`Delete event "${issue.title}"?`)) return;
+    try { await api.issues.delete(issue.id); refresh(); } catch { setListError('Could not delete event. Check your connection and retry.'); }
   }
-
-  function handleNewIssue() {
-    setEditingIssue(undefined);
-    setShowForm(true);
-  }
-
-  function handleEditIssue(issue: Issue) {
-    setEditingIssue(issue);
-    setShowForm(true);
-  }
-
-  function handleFormSave() {
-    setShowForm(false);
-    setEditingIssue(undefined);
-    loadIssues();
-    loadTotals(days);
-  }
-
-  function handleFormCancel() {
-    setShowForm(false);
-    setEditingIssue(undefined);
-  }
-
-  async function handleDeleteIssue(issue: Issue) {
-    if (!confirm(`Delete issue "${issue.title}"?`)) return;
-
-    try {
-      await api.issues.delete(issue.id);
-      loadIssues();
-      loadTotals(days);
-    } catch (error) {
-      console.error('Failed to delete issue:', error);
-      alert('Failed to delete issue');
-    }
-  }
-
-  function handleSearchChange(value: string) {
-    setSearch(value);
-    setPage(1); // Reset to first page on search
-  }
-
-  function handlePerPageChange(value: number) {
-    setPerPage(value);
-    setPage(1); // Reset to first page when changing page size
-  }
-
-  if (loading && issues.length === 0) {
-    return <div className="text-muted">Loading...</div>;
-  }
-
-  return (
-    <div>
-      <h1 className="h1 mb-4">Issues</h1>
-
-      <div className="card padded mb-4">
-        <div className="space-between items-center">
-          <div className="row">
-            <div className="font-medium mr-3">Issue severity per day</div>
-            <div className="row">
-              <label className="text-sm text-muted mr-2" htmlFor="daysInput">Days</label>
-              <input
-                id="daysInput"
-                type="number"
-                min={1}
-                max={365}
-                value={days}
-                onChange={(e) => {
-                  const val = parseInt(e.target.value, 10);
-                  if (!isNaN(val)) setDays(Math.max(1, Math.min(365, val)));
-                }}
-                className="input"
-                style={{ width: 96 }}
-              />
-            </div>
-          </div>
-        </div>
-        <div className="mt-4">
-          <IssuesByDayBar totals={totals} />
-        </div>
-      </div>
-
-      {showForm ? (
-        <IssueForm
-          issue={editingIssue}
-          onSave={handleFormSave}
-          onCancel={handleFormCancel}
-        />
-      ) : (
-        <>
-          <div className="card padded mb-4">
-            <div className="row gap-4" style={{ alignItems: 'end' }}>
-              <div style={{ flex: 1 }}>
-                <label htmlFor="search" className="text-sm text-muted mb-2">Search</label>
-                <input
-                  id="search"
-                  type="text"
-                  value={search}
-                  onChange={(e) => handleSearchChange(e.target.value)}
-                  placeholder="Search title or description..."
-                  className="input"
-                />
-              </div>
-              <button onClick={handleNewIssue} className="btn btn-primary">
-                New Issue
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <div className="card">
-              {issues.length === 0 ? (
-                <div className="padded center text-muted">
-                  {search ? 'No issues found matching your search.' : 'No issues yet. Create your first issue above!'}
-                </div>
-              ) : (
-                <table className="table">
-                  <thead className="thead">
-                    <tr>
-                      <th className="th text-muted">Date</th>
-                      <th className="th text-muted">Title</th>
-                      <th className="th text-muted">Severity</th>
-                      <th className="th text-muted text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {issues.map((issue) => (
-                      <tr
-                        key={issue.id}
-                        className="tr"
-                        style={{ cursor: 'pointer' }}
-                        onClick={() => handleEditIssue(issue)}
-                      >
-                        <td className="td">
-                          {new Date(issue.date).toLocaleDateString('en-US', {
-                            weekday: 'short',
-                            month: 'short',
-                            day: 'numeric',
-                            year: 'numeric',
-                          })}
-                        </td>
-                        <td className="td">{issue.title}</td>
-                        <td className="td">{issue.severity}</td>
-                        <td className="td text-right" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            onClick={() => handleDeleteIssue(issue)}
-                            className="btn btn-danger text-sm"
-                          >
-                            Delete
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-
-            {totalPages > 1 && (
-              <div className="card padded mt-4">
-                <div className="row gap-4" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div className="row gap-2" style={{ alignItems: 'center' }}>
-                    <span className="text-sm text-muted">Per page:</span>
-                    <select
-                      value={perPage}
-                      onChange={(e) => handlePerPageChange(parseInt(e.target.value, 10))}
-                      className="input"
-                      style={{ width: 80 }}
-                    >
-                      <option value="10">10</option>
-                      <option value="25">25</option>
-                      <option value="50">50</option>
-                    </select>
-                  </div>
-                  <div className="row gap-2" style={{ alignItems: 'center' }}>
-                    <button
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      disabled={page === 1}
-                      className="btn btn-ghost text-sm"
-                    >
-                      Previous
-                    </button>
-                    <span className="text-sm text-muted">
-                      Page {page} of {totalPages} ({total} total)
-                    </span>
-                    <button
-                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                      disabled={page === totalPages}
-                      className="btn btn-ghost text-sm"
-                    >
-                      Next
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        </>
-      )}
-    </div>
-  );
+  return <div>
+    <h1 className="h1 mb-4">Timeline</h1>
+    <section className="card padded mb-4" aria-labelledby="patterns-title">
+      <h2 id="patterns-title" className="h2">Logged hard moments by weekday</h2>
+      <p>Inclusive date range. Legacy issues are included as hard moments for this view; untyped events, appointments, wins and observations are not. These are logged patterns, not causes. Few or no entries do not imply an absence of hard moments.</p>
+      <div className="row gap-4"><div><label htmlFor="pattern-from">From</label><input id="pattern-from" type="date" className="input" value={from} onChange={e => { setFrom(e.target.value); setSelected(null); }} /></div><div><label htmlFor="pattern-to">To</label><input id="pattern-to" type="date" className="input" value={to} onChange={e => { setTo(e.target.value); setSelected(null); }} /></div></div>
+      {patternLoading ? <p>Loading patterns…</p> : patternError ? <p role="alert">{patternError} <button className="btn btn-ghost" onClick={refresh}>Retry</button></p> : <>
+        <p>Mean impact includes scored entries only (including zero); unscored entries count as moments but not in the mean.</p>
+        <div className="table"><table><thead><tr><th>Weekday</th><th>Moments</th><th>Mean impact (scored)</th></tr></thead><tbody>{weekdays.map((name, i) => {
+          const summary = summarizeWeekday(records, i);
+          return <tr key={name}><td><button className="btn btn-ghost" aria-pressed={selected === i} onClick={() => setSelected(i)}>{name}</button></td><td>{summary.count}</td><td>{summary.mean !== null ? `${summary.mean.toFixed(1)} / 5 (${summary.scored})` : 'No scores'}</td></tr>;
+        })}</tbody></table></div>
+        {selected !== null && <div><h3>{weekdays[selected]} records</h3><button className="btn btn-ghost" onClick={() => setSelected(null)}>Clear weekday filter</button>{summarizeWeekday(records, selected).count === 0 ? <p>No matching records.</p> : <ul>{summarizeWeekday(records, selected).matches.map(r => <li key={r.id}>{displayDate(r.date)} — {r.title} ({labels[r.event_type]}, {r.severity === null ? 'unscored' : `impact ${r.severity}/5`}){r.description && ` — ${r.description}`}</li>)}</ul>}</div>}
+      </>}
+    </section>
+    {showForm ? <IssueForm issue={editing} onCancel={() => setShowForm(false)} onSave={() => { setShowForm(false); refresh(); }} /> : <>
+      <div className="card padded mb-4"><div className="row gap-4"><div><label htmlFor="search">Search title or description</label><input id="search" className="input" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></div><button className="btn btn-primary" onClick={() => { setEditing(undefined); setShowForm(true); }}>New event</button></div></div>
+      {listError && <p role="alert">{listError} <button className="btn btn-ghost" onClick={() => void load()}>Retry</button></p>}
+      <div className="card">{listLoading ? <p className="padded">Loading timeline…</p> : listError ? null : issues.length === 0 ? <p className="padded">No entries found.</p> : <table className="table"><thead><tr><th>Date</th><th>Title</th><th>Type</th><th>Impact</th><th>Actions</th></tr></thead><tbody>{issues.map(issue => <tr key={issue.id}><td>{displayDate(issue.date)}</td><td>{issue.title}{issue.description && <p>{issue.description}</p>}</td><td>{issue.eventType ? labels[issue.eventType] : 'Not specified'}</td><td>{issue.severity ?? '—'}</td><td><button className="btn btn-ghost" onClick={() => { setEditing(issue); setShowForm(true); }}>Edit</button> <button className="btn btn-danger" onClick={() => void remove(issue)}>Delete</button></td></tr>)}</tbody></table>}</div>
+      <div className="card padded mt-4"><label htmlFor="per-page">Per page</label> <select id="per-page" value={perPage} onChange={e => { setPerPage(Number(e.target.value)); setPage(1); }}><option>10</option><option>25</option><option>50</option></select> <button className="btn btn-ghost" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Previous</button> Page {page} of {Math.max(1, totalPages)} ({total} total) <button className="btn btn-ghost" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>Next</button></div>
+    </>}
+  </div>;
 }
