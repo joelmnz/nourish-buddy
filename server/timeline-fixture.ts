@@ -94,3 +94,19 @@ const monday = summarizeWeekday(pattern.records, 1); const tuesday = summarizeWe
 assert.equal(monday.count, 1); assert.equal(monday.mean, 5);
 assert.equal(tuesday.count, 4); assert.equal(tuesday.scored, 3); assert.equal(tuesday.mean, 2 / 3);
 assert.deepEqual(tuesday.matches.map(r => r.title).sort(), ['Mild one', 'Mild two', 'Unscored', 'Zero']);
+
+// Range is authenticated, inclusive, bounded, complete, and independent of History pagination.
+assert.equal((await app.request('/api/issues/range?from=2024-01-01&to=2024-01-30')).status, 401);
+for (const query of ['from=2024-01-01&to=2024-01-31', 'from=2024-02-30&to=2024-03-01', 'from=2024-01-02&to=2024-01-01', 'to=2024-01-01']) {
+  assert.equal((await request(`/range?${query}`)).status, 400);
+}
+for (let i = 0; i < 12; i++) assert.equal((await request('', 'POST', { title: `Dense ${i}`, date: '2024-01-16', event_type: 'observation' })).status, 201);
+const range = await (await request('/range?from=2024-01-01&to=2024-01-16')).json() as { records: Array<{ id: number; date: string; title: string; event_type: string | null; severity: number | null }> };
+assert.ok(range.records.length > 10);
+assert.ok(range.records.some(r => r.id === 17 && r.event_type === 'legacy' && r.severity === 0));
+assert.ok(range.records.some(r => r.date === '2024-01-16' && r.title === 'Unscored' && r.severity === null));
+assert.ok(range.records.some(r => r.title === 'Zero' && r.severity === 0));
+for (const type of ['legacy', 'hard_moment', 'appointment', 'win', 'observation', null]) assert.ok(range.records.some(r => r.event_type === type));
+assert.ok(!range.records.some(r => r.title === 'Outside'));
+assert.equal(range.records.filter(r => r.title.startsWith('Dense ')).length, 12);
+assert.equal((await request('/range?from=2024-01-01&to=2024-01-30')).status, 200);

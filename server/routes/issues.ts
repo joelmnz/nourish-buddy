@@ -104,6 +104,16 @@ issuesRoutes.get('/patterns', async (c) => {
   return c.json({ records: records.map((r) => ({ id: r.id, date: r.date, title: r.title, severity: r.severity, description: r.description, event_type: r.eventType })) });
 });
 
+// Complete, bounded overview interval; unlike History this is never paginated.
+issuesRoutes.get('/range', async (c) => {
+  const from = c.req.query('from') ?? '';
+  const to = c.req.query('to') ?? '';
+  if (!validDate(from) || !validDate(to) || from > to || Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z') > 29 * 86400000) return c.json({ error: 'Invalid date range (maximum 30 days)' }, 400);
+  const db = await getDb();
+  const records = await db.select().from(issues).where(and(gte(issues.date, from), lte(issues.date, to))).orderBy(desc(issues.date), desc(issues.id));
+  return c.json({ records: records.map((r) => ({ id: r.id, date: r.date, title: r.title, severity: r.severity, description: r.description, event_type: r.eventType })) });
+});
+
 issuesRoutes.get('/:id', async (c) => {
   const id = parseInt(c.req.param('id'), 10);
   

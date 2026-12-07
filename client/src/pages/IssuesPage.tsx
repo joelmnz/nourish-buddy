@@ -1,16 +1,13 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { TimelineEventDialog } from '../components/TimelineEventDialog';
+import { TimelineOverview } from '../components/TimelineOverview';
 import { api } from '../lib/api';
-import { getLocalDateString } from '../lib/date-utils';
 import type { EventType, Issue } from '../../../shared/types';
-import { summarizeWeekday } from '../../../shared/timeline-patterns';
 
 const labels: Record<EventType, string> = { appointment: 'Appointment', win: 'Win', hard_moment: 'Hard moment', observation: 'Observation', legacy: 'Legacy issue' };
-const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const displayDate = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', dateStyle: 'medium' });
 const compactDate = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'short', day: 'numeric' });
 const impactLabel = (severity: number | null) => severity === null ? 'Impact not scored' : `Impact ${severity}/5`;
-type PatternRecord = Awaited<ReturnType<typeof api.issues.patterns>>['records'][number];
 
 export default function IssuesPage() {
   const [issues, setIssues] = useState<Issue[]>([]);
@@ -30,15 +27,7 @@ export default function IssuesPage() {
   const [editing, setEditing] = useState<Issue>();
   const [listError, setListError] = useState('');
   const [listLoading, setListLoading] = useState(true);
-  const [patternError, setPatternError] = useState('');
-  const [patternLoading, setPatternLoading] = useState(true);
-  const [records, setRecords] = useState<PatternRecord[]>([]);
-  const [selected, setSelected] = useState<number | null>(null);
-  const [to, setTo] = useState(getLocalDateString);
-  const [from, setFrom] = useState(() => { const d = new Date(); d.setDate(d.getDate() - 27); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
   const [revision, setRevision] = useState(0);
-  const summaries = useMemo(() => weekdays.map((_, i) => summarizeWeekday(records, i)), [records]);
-  const selectedSummary = selected === null ? null : summaries[selected];
   const listQuery = JSON.stringify([page, perPage, search]);
   const retainRows = retainedQuery === listQuery && loadedQuery === listQuery;
 
@@ -62,12 +51,6 @@ export default function IssuesPage() {
     const opener = openerRef.current;
     (opener?.isConnected ? opener : newButtonRef.current)?.focus({ preventScroll: true });
   }, [settledList]);
-  useEffect(() => {
-    let active = true;
-    setPatternLoading(true);
-    api.issues.patterns(from, to).then(data => { if (active) { setRecords(data.records); setPatternError(''); } }).catch(() => { if (active) { setRecords([]); setPatternError('Could not load patterns. Check the date range or connection and retry.'); } }).finally(() => { if (active) setPatternLoading(false); });
-    return () => { active = false; };
-  }, [from, to, revision]);
   function openForm(opener: HTMLButtonElement, issue?: Issue) {
     openerRef.current = opener; setEditing(issue); setShowForm(true);
   }
@@ -102,19 +85,7 @@ export default function IssuesPage() {
       {(['history', 'overview'] as const).map(name => <button key={name} id={`timeline-tab-${name}`} role="tab" aria-selected={tab === name} aria-controls={`timeline-panel-${name}`} tabIndex={tab === name ? 0 : -1} className="btn btn-ghost" onClick={() => setTab(name)}>{name === 'history' ? 'History' : 'Overview'}</button>)}
     </div>
     <div id="timeline-panel-overview" role="tabpanel" aria-labelledby="timeline-tab-overview" hidden={tab !== 'overview'}>
-    <section className="card padded mb-4 timeline-patterns" aria-labelledby="patterns-title">
-      <h2 id="patterns-title" className="h2">Logged hard moments by weekday</h2>
-      <p className="timeline-note">Inclusive date range. Legacy issues are included as hard moments for this view; untyped events, appointments, wins and observations are not. These are logged patterns, not causes. Few or no entries do not imply an absence of hard moments.</p>
-      <div className="row gap-4 timeline-range"><div><label htmlFor="pattern-from">From</label><input id="pattern-from" type="date" className="input" value={from} onChange={e => { setFrom(e.target.value); setSelected(null); }} /></div><div><label htmlFor="pattern-to">To</label><input id="pattern-to" type="date" className="input" value={to} onChange={e => { setTo(e.target.value); setSelected(null); }} /></div></div>
-      {patternLoading ? <p>Loading patterns…</p> : patternError ? <p role="alert">{patternError} <button className="btn btn-ghost" onClick={refresh}>Retry</button></p> : <>
-        <p className="timeline-note">Mean impact includes scored entries only (including zero); unscored entries count as moments but not in the mean.</p>
-        <div className="timeline-table-wrap"><table className="table timeline-table"><thead><tr><th>Weekday</th><th>Moments</th><th>Mean impact (scored)</th></tr></thead><tbody>{weekdays.map((name, i) => {
-          const summary = summaries[i];
-          return <tr key={name}><td><button className="btn btn-ghost" aria-pressed={selected === i} onClick={() => setSelected(i)}>{name}</button></td><td>{summary.count}</td><td>{summary.mean !== null ? `${summary.mean.toFixed(1)} / 5 (${summary.scored})` : 'No scores'}</td></tr>;
-        })}</tbody></table></div>
-        {selected !== null && selectedSummary && <div><h3>{weekdays[selected]} records</h3><button className="btn btn-ghost" onClick={() => setSelected(null)}>Clear weekday filter</button>{selectedSummary.count === 0 ? <p>No matching records.</p> : <ul>{selectedSummary.matches.map(r => <li key={r.id}>{displayDate(r.date)} — {r.title} ({labels[r.event_type]}, {r.severity === null ? 'unscored' : `impact ${r.severity}/5`}){r.description && ` — ${r.description}`}</li>)}</ul>}</div>}
-      </>}
-    </section>
+    {tab === 'overview' && <TimelineOverview revision={revision} />}
     </div>
     <div id="timeline-panel-history" role="tabpanel" aria-labelledby="timeline-tab-history" hidden={tab !== 'history'}>
       <div className="timeline-toolbar mb-4">

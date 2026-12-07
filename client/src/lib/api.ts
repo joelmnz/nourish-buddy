@@ -266,6 +266,11 @@ export const api = {
   },
 
   issues: {
+    async range(from: string, to: string) {
+      const query = new URLSearchParams({ from, to });
+      const result = await request<{ records: Array<{ id: number; date: string; title: string; severity: number | null; description: string | null; event_type: EventType | null }> }>(`/api/issues/range?${query}`);
+      return result.records.map(({ event_type, ...record }) => ({ ...record, eventType: event_type }));
+    },
     async patterns(from: string, to: string) {
       const query = new URLSearchParams({ from, to });
       return request<{ records: Array<{ id: number; date: string; title: string; severity: number | null; description: string | null; event_type: EventType }> }>(`/api/issues/patterns?${query}`);
