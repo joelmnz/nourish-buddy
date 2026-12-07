@@ -8,6 +8,8 @@ import { summarizeWeekday } from '../../../shared/timeline-patterns';
 const labels: Record<EventType, string> = { appointment: 'Appointment', win: 'Win', hard_moment: 'Hard moment', observation: 'Observation', legacy: 'Legacy issue' };
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const displayDate = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', dateStyle: 'medium' });
+const compactDate = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'short', day: 'numeric' });
+const impactLabel = (severity: number | null) => severity === null ? 'Impact not scored' : `Impact ${severity}/5`;
 type PatternRecord = Awaited<ReturnType<typeof api.issues.patterns>>['records'][number];
 
 export default function IssuesPage() {
@@ -87,9 +89,8 @@ export default function IssuesPage() {
     if (!confirm(`Delete event "${issue.title}"?`)) return;
     try { await api.issues.delete(issue.id); refresh(); } catch { setListError('Could not delete event. Check your connection and retry.'); }
   }
-  return <div>
-    <h1 className="h1 mb-4">Timeline</h1>
-    <button ref={newButtonRef} className="btn btn-primary mb-4" onClick={e => openForm(e.currentTarget)}>New event</button>
+  return <div className="timeline-page">
+    <h1 className="h1 mb-3">Timeline</h1>
     {showForm && <TimelineEventDialog issue={editing} onCancel={() => closeForm()} onSave={() => closeForm(true)} />}
     <div className="timeline-tabs mb-4" role="tablist" aria-label="Timeline views" onKeyDown={e => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
@@ -103,10 +104,10 @@ export default function IssuesPage() {
     <div id="timeline-panel-overview" role="tabpanel" aria-labelledby="timeline-tab-overview" hidden={tab !== 'overview'}>
     <section className="card padded mb-4 timeline-patterns" aria-labelledby="patterns-title">
       <h2 id="patterns-title" className="h2">Logged hard moments by weekday</h2>
-      <p>Inclusive date range. Legacy issues are included as hard moments for this view; untyped events, appointments, wins and observations are not. These are logged patterns, not causes. Few or no entries do not imply an absence of hard moments.</p>
+      <p className="timeline-note">Inclusive date range. Legacy issues are included as hard moments for this view; untyped events, appointments, wins and observations are not. These are logged patterns, not causes. Few or no entries do not imply an absence of hard moments.</p>
       <div className="row gap-4 timeline-range"><div><label htmlFor="pattern-from">From</label><input id="pattern-from" type="date" className="input" value={from} onChange={e => { setFrom(e.target.value); setSelected(null); }} /></div><div><label htmlFor="pattern-to">To</label><input id="pattern-to" type="date" className="input" value={to} onChange={e => { setTo(e.target.value); setSelected(null); }} /></div></div>
       {patternLoading ? <p>Loading patterns…</p> : patternError ? <p role="alert">{patternError} <button className="btn btn-ghost" onClick={refresh}>Retry</button></p> : <>
-        <p>Mean impact includes scored entries only (including zero); unscored entries count as moments but not in the mean.</p>
+        <p className="timeline-note">Mean impact includes scored entries only (including zero); unscored entries count as moments but not in the mean.</p>
         <div className="timeline-table-wrap"><table className="table timeline-table"><thead><tr><th>Weekday</th><th>Moments</th><th>Mean impact (scored)</th></tr></thead><tbody>{weekdays.map((name, i) => {
           const summary = summaries[i];
           return <tr key={name}><td><button className="btn btn-ghost" aria-pressed={selected === i} onClick={() => setSelected(i)}>{name}</button></td><td>{summary.count}</td><td>{summary.mean !== null ? `${summary.mean.toFixed(1)} / 5 (${summary.scored})` : 'No scores'}</td></tr>;
@@ -116,9 +117,12 @@ export default function IssuesPage() {
     </section>
     </div>
     <div id="timeline-panel-history" role="tabpanel" aria-labelledby="timeline-tab-history" hidden={tab !== 'history'}>
-      <div className="card padded mb-4"><label htmlFor="search">Search title or description</label><input id="search" className="input" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></div>
+      <div className="timeline-toolbar mb-4">
+        <div className="timeline-search"><label htmlFor="search">Search title or description</label><input id="search" className="input" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></div>
+        <button ref={newButtonRef} className="btn btn-primary" onClick={e => openForm(e.currentTarget)}>New event</button>
+      </div>
       {listError && <p role="alert">{listError} <button className="btn btn-ghost" onClick={refresh}>Retry</button></p>}
-      <div className="card">{listLoading && !retainRows ? <p className="padded">Loading timeline…</p> : listError ? null : loadedQuery !== listQuery ? <p className="padded">Loading timeline…</p> : issues.length === 0 ? <p className="padded">No entries found.</p> : <div className="timeline-table-wrap"><table className="table timeline-table"><thead><tr><th>Date</th><th>Title</th><th>Type</th><th>Impact</th><th>Actions</th></tr></thead><tbody>{issues.map(issue => <tr key={issue.id}><td>{displayDate(issue.date)}</td><td>{issue.title}{issue.description && <p>{issue.description}</p>}</td><td>{issue.eventType ? labels[issue.eventType] : 'Not specified'}</td><td>{issue.severity ?? '—'}</td><td><button className="btn btn-ghost" onClick={e => openForm(e.currentTarget, issue)}>Edit</button> <button className="btn btn-danger" onClick={() => void remove(issue)}>Delete</button></td></tr>)}</tbody></table></div>}</div>
+      <div className="card">{listLoading && !retainRows ? <p className="padded">Loading timeline…</p> : listError ? null : loadedQuery !== listQuery ? <p className="padded">Loading timeline…</p> : issues.length === 0 ? <p className="padded">No entries found.</p> : <div className="timeline-table-wrap"><table className="table timeline-table timeline-history-table"><thead><tr><th>Date</th><th>Title</th><th>Type</th><th>Impact</th><th>Actions</th></tr></thead><tbody>{issues.map(issue => <tr key={issue.id}><td className="timeline-col-date"><span className="timeline-date-full">{displayDate(issue.date)}</span><time className="timeline-date-compact" dateTime={issue.date} aria-hidden="true">{compactDate(issue.date)}</time></td><td>{issue.title}{issue.description && <p>{issue.description}</p>}<span className="timeline-mobile-meta">{issue.eventType ? labels[issue.eventType] : 'Not specified'} · {impactLabel(issue.severity)}</span></td><td>{issue.eventType ? labels[issue.eventType] : 'Not specified'}</td><td>{issue.severity ?? '—'}</td><td className="timeline-col-actions"><button className="btn btn-ghost" onClick={e => openForm(e.currentTarget, issue)}>Edit</button> <button className="btn btn-danger" onClick={() => void remove(issue)}>Delete</button></td></tr>)}</tbody></table></div>}</div>
       <div className="card padded mt-4"><label htmlFor="per-page">Per page</label> <select id="per-page" value={perPage} onChange={e => { setPerPage(Number(e.target.value)); setPage(1); }}><option>10</option><option>25</option><option>50</option></select> <button className="btn btn-ghost" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Previous</button> Page {page} of {Math.max(1, totalPages)} ({total} total) <button className="btn btn-ghost" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>Next</button></div>
     </div>
   </div>;

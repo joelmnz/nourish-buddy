@@ -45,7 +45,7 @@ export function TimelineEventDialog({ issue, onSave, onCancel }: { issue?: Issue
     } catch { /* Native picker unavailable; leave the input usable. */ }
     input.focus();
   }
-  return <dialog ref={dialogRef} className="timeline-dialog card padded" aria-labelledby="event-dialog-title" onCancel={e => { e.preventDefault(); if (!savingRef.current) onCancel(); }}>
+  return <dialog ref={dialogRef} className="timeline-dialog card" aria-labelledby="event-dialog-title" onCancel={e => { e.preventDefault(); if (!savingRef.current) onCancel(); }}>
     <h2 id="event-dialog-title" className="h2">{issue ? 'Edit event' : 'New event'}</h2>
     <form onSubmit={handleSubmit} className="space-y-4">
       {error && <p role="alert">{error}</p>}
@@ -57,7 +57,7 @@ export function TimelineEventDialog({ issue, onSave, onCancel }: { issue?: Issue
       </select></div>
       <div><label htmlFor="event-severity">Impact (0–5, optional)</label><input id="event-severity" className="input" type="number" min="0" max="5" step="1" value={severity} onChange={e => setSeverity(e.target.value)} /></div>
       <div><label htmlFor="event-description">Description (optional)</label><textarea id="event-description" className="input" value={description} onChange={e => setDescription(e.target.value)} rows={4} /></div>
-      <div className="row gap-4"><button className="btn btn-primary" disabled={submitting}>{submitting ? 'Saving…' : 'Save'}</button><button type="button" disabled={submitting} onClick={onCancel} className="btn btn-ghost">Cancel</button></div>
+      <div className="row gap-4 timeline-dialog-actions"><button className="btn btn-primary" disabled={submitting}>{submitting ? 'Saving…' : 'Save'}</button><button type="button" disabled={submitting} onClick={onCancel} className="btn btn-ghost">Cancel</button></div>
     </form>
   </dialog>;
 }
