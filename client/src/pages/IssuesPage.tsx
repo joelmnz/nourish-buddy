@@ -21,6 +21,10 @@ export default function IssuesPage() {
   const [tab, setTab] = useState<'history' | 'overview'>('history');
   const newButtonRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLButtonElement>(null);
+  const pendingSaveFocus = useRef(false);
+  const [settledList, setSettledList] = useState(0);
+  const [retainedQuery, setRetainedQuery] = useState('');
+  const [loadedQuery, setLoadedQuery] = useState('');
   const [editing, setEditing] = useState<Issue>();
   const [listError, setListError] = useState('');
   const [listLoading, setListLoading] = useState(true);
@@ -33,18 +37,29 @@ export default function IssuesPage() {
   const [revision, setRevision] = useState(0);
   const summaries = useMemo(() => weekdays.map((_, i) => summarizeWeekday(records, i)), [records]);
   const selectedSummary = selected === null ? null : summaries[selected];
+  const listQuery = JSON.stringify([page, perPage, search]);
+  const retainRows = retainedQuery === listQuery && loadedQuery === listQuery;
 
   useEffect(() => {
     let active = true;
+    let adjustingPage = false;
     setListLoading(true);
     api.issues.list({ page, per_page: perPage, search }).then(data => {
       if (!active) return;
       const lastPage = Math.max(1, data.pagination.total_pages);
-      if (page > lastPage) { setPage(lastPage); return; }
-      setIssues(data.issues); setTotalPages(data.pagination.total_pages); setTotal(data.pagination.total); setListError('');
-    }).catch(() => { if (active) setListError('Could not load timeline entries. Check your connection and retry.'); }).finally(() => { if (active) setListLoading(false); });
+      if (page > lastPage) { adjustingPage = true; setPage(lastPage); return; }
+      setIssues(data.issues); setTotalPages(data.pagination.total_pages); setTotal(data.pagination.total); setListError(''); setLoadedQuery(listQuery);
+    }).catch(() => { if (active) setListError('Could not load timeline entries. Check your connection and retry.'); }).finally(() => {
+      if (active && !adjustingPage) { setListLoading(false); setRetainedQuery(''); setSettledList(n => n + 1); }
+    });
     return () => { active = false; };
-  }, [page, perPage, search, revision]);
+  }, [page, perPage, search, revision, listQuery]);
+  useEffect(() => {
+    if (!pendingSaveFocus.current) return;
+    pendingSaveFocus.current = false;
+    const opener = openerRef.current;
+    (opener?.isConnected ? opener : newButtonRef.current)?.focus({ preventScroll: true });
+  }, [settledList]);
   useEffect(() => {
     let active = true;
     setPatternLoading(true);
@@ -56,7 +71,12 @@ export default function IssuesPage() {
   }
   function closeForm(saved = false) {
     setShowForm(false);
-    if (saved) refresh();
+    if (saved) {
+      pendingSaveFocus.current = true;
+      setRetainedQuery(listQuery);
+      refresh();
+      return;
+    }
     requestAnimationFrame(() => {
       const opener = openerRef.current;
       (opener?.isConnected ? opener : newButtonRef.current)?.focus({ preventScroll: true });
@@ -98,7 +118,7 @@ export default function IssuesPage() {
     <div id="timeline-panel-history" role="tabpanel" aria-labelledby="timeline-tab-history" hidden={tab !== 'history'}>
       <div className="card padded mb-4"><label htmlFor="search">Search title or description</label><input id="search" className="input" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></div>
       {listError && <p role="alert">{listError} <button className="btn btn-ghost" onClick={refresh}>Retry</button></p>}
-      <div className="card">{listLoading ? <p className="padded">Loading timeline…</p> : listError ? null : issues.length === 0 ? <p className="padded">No entries found.</p> : <div className="timeline-table-wrap"><table className="table timeline-table"><thead><tr><th>Date</th><th>Title</th><th>Type</th><th>Impact</th><th>Actions</th></tr></thead><tbody>{issues.map(issue => <tr key={issue.id}><td>{displayDate(issue.date)}</td><td>{issue.title}{issue.description && <p>{issue.description}</p>}</td><td>{issue.eventType ? labels[issue.eventType] : 'Not specified'}</td><td>{issue.severity ?? '—'}</td><td><button className="btn btn-ghost" onClick={e => openForm(e.currentTarget, issue)}>Edit</button> <button className="btn btn-danger" onClick={() => void remove(issue)}>Delete</button></td></tr>)}</tbody></table></div>}</div>
+      <div className="card">{listLoading && !retainRows ? <p className="padded">Loading timeline…</p> : listError ? null : loadedQuery !== listQuery ? <p className="padded">Loading timeline…</p> : issues.length === 0 ? <p className="padded">No entries found.</p> : <div className="timeline-table-wrap"><table className="table timeline-table"><thead><tr><th>Date</th><th>Title</th><th>Type</th><th>Impact</th><th>Actions</th></tr></thead><tbody>{issues.map(issue => <tr key={issue.id}><td>{displayDate(issue.date)}</td><td>{issue.title}{issue.description && <p>{issue.description}</p>}</td><td>{issue.eventType ? labels[issue.eventType] : 'Not specified'}</td><td>{issue.severity ?? '—'}</td><td><button className="btn btn-ghost" onClick={e => openForm(e.currentTarget, issue)}>Edit</button> <button className="btn btn-danger" onClick={() => void remove(issue)}>Delete</button></td></tr>)}</tbody></table></div>}</div>
       <div className="card padded mt-4"><label htmlFor="per-page">Per page</label> <select id="per-page" value={perPage} onChange={e => { setPerPage(Number(e.target.value)); setPage(1); }}><option>10</option><option>25</option><option>50</option></select> <button className="btn btn-ghost" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Previous</button> Page {page} of {Math.max(1, totalPages)} ({total} total) <button className="btn btn-ghost" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>Next</button></div>
     </div>
   </div>;
