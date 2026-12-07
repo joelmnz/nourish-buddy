@@ -257,7 +257,7 @@ export default function WeeklyPlannerPage() {
 
   return (
     <div>
-      <h1 className="h1 mb-4">Weekly Meal Planner</h1>
+      <h1 className="sr-only">Weekly Meal Planner</h1>
 
       <div className="card padded mb-2">
         <div className="planner-actions-mobile">

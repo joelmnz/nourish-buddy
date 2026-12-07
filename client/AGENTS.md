@@ -15,6 +15,7 @@ This guide covers `client/`: [src/](src/) (routes, views, hooks, and the browser
 - [src/main.tsx](src/main.tsx) registers the static [service worker](public/service-worker.js); [index.html](index.html) links the static [manifest](public/manifest.json). The worker handles push and notification clicks but does not cache the app for offline use. The Vite config uses the React plugin, not a PWA plugin.
 - Timeline retains the `/issues` route and `ISSUES` feature key. History is the default tab; Overview holds weekday patterns, which use inclusive date-only bounds and include legacy issues as hard moments. Unscored entries count but do not contribute to mean impact. Drill-down uses the full range response, not the paginated search list. New and edited events share a native modal dialog; its date field retains the native picker and keyboard input.
 - Use the existing CSS classes and tokens in [src/index.css](src/index.css), imported by `main.tsx`. [PostCSS](postcss.config.js) uses Autoprefixer, not Tailwind.
+- Authenticated page views keep a top-level `h1` for accessibility but hide it with the shared `sr-only` utility; content and record headings stay visible. Current navigation styling is driven by NavLink's `active` class (and `current` on the mobile overflow trigger while Settings is active with the menu closed), so keep those rules and their `focus-visible` styles together in [src/index.css](src/index.css).
 
 ## Work Guidance
 

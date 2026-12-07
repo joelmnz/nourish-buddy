@@ -71,6 +71,7 @@ export default function Layout() {
   const menuRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const location = useLocation();
+  const isSettingsRoute = location.pathname.startsWith('/settings');
 
   useEffect(() => {
     // Close overflow menu on navigation
@@ -168,7 +169,7 @@ export default function Layout() {
               <button
                 ref={triggerRef}
                 id="overflow-trigger"
-                className="overflow-trigger"
+                className={menuOpen || !isSettingsRoute ? 'overflow-trigger' : 'overflow-trigger current'}
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 aria-controls="overflow-menu-panel"
@@ -186,7 +187,7 @@ export default function Layout() {
                   aria-labelledby="overflow-trigger"
                   onKeyDown={onMenuKeyDown}
                 >
-                  <NavLink to="/settings" role="menuitem">Settings</NavLink>
+                  <NavLink to="/settings" role="menuitem" className={({ isActive }) => isActive ? 'active' : ''}>Settings</NavLink>
                   <button onClick={logout} role="menuitem" className="menu-logout">Logout</button>
                 </div>
               )}

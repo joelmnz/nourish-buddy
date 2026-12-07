@@ -323,7 +323,7 @@ export default function SettingsPage() {
 
   return (
     <div>
-      <h1 className="h1 mb-4">Settings</h1>
+      <h1 className="sr-only">Settings</h1>
 
       <div className="card padded mb-4">
         <h2 className="h2">Preferences</h2>

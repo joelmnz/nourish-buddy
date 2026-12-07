@@ -90,7 +90,7 @@ export default function IssuesPage() {
     try { await api.issues.delete(issue.id); refresh(); } catch { setListError('Could not delete event. Check your connection and retry.'); }
   }
   return <div className="timeline-page">
-    <h1 className="h1 mb-3">Timeline</h1>
+    <h1 className="sr-only">Timeline</h1>
     {showForm && <TimelineEventDialog issue={editing} onCancel={() => closeForm()} onSave={() => closeForm(true)} />}
     <div className="timeline-tabs mb-4" role="tablist" aria-label="Timeline views" onKeyDown={e => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;

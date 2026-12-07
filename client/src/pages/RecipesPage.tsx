@@ -98,7 +98,7 @@ export default function RecipesPage() {
 
   return (
     <div>
-      <h1 className="h1 mb-4">Recipes</h1>
+      <h1 className="sr-only">Recipes</h1>
 
       {showForm ? (
         <RecipeForm recipe={editingRecipe} onSave={handleFormSave} onCancel={handleFormCancel} />
