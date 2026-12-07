@@ -11,7 +11,7 @@ const FEATURE_CONFIG: Array<{ key: FeatureKey; title: string; description: strin
   { key: 'RECIPES', title: 'Recipes', description: 'Recipe management' },
   { key: 'HISTORY', title: 'History', description: 'Meal history logs' },
   { key: 'WEIGHTS', title: 'Weights', description: 'Weight tracking' },
-  { key: 'ISSUES', title: 'Issues', description: 'Health issue tracking' },
+  { key: 'ISSUES', title: 'Timeline', description: 'Log events and view hard moment patterns' },
 ];
 
 function urlBase64ToUint8Array(base64String?: string) {
@@ -323,7 +323,7 @@ export default function SettingsPage() {
 
   return (
     <div>
-      <h1 className="h1 mb-4">Settings</h1>
+      <h1 className="sr-only">Settings</h1>
 
       <div className="card padded mb-4">
         <h2 className="h2">Preferences</h2>

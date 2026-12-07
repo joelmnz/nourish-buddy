@@ -1,4 +1,4 @@
-import type { Weight } from '../../../shared/types';
+import type { EventType, Weight } from '../../../shared/types';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -266,6 +266,11 @@ export const api = {
   },
 
   issues: {
+    async range(from: string, to: string) {
+      const query = new URLSearchParams({ from, to });
+      const result = await request<{ records: Array<{ id: number; date: string; title: string; severity: number | null; description: string | null; event_type: EventType | null }> }>(`/api/issues/range?${query}`);
+      return result.records.map(({ event_type, ...record }) => ({ ...record, eventType: event_type }));
+    },
     async list(params?: { page?: number; per_page?: number; search?: string }) {
       const query = new URLSearchParams();
       if (params?.page) query.set('page', params.page.toString());
@@ -273,7 +278,7 @@ export const api = {
       if (params?.search) query.set('search', params.search);
       const queryString = query.toString();
       const res = await request<{
-        issues: Array<{ id: number; date: string; title: string; severity: number; description: string | null; created_at: string; updated_at: string }>;
+        issues: Array<{ id: number; date: string; title: string; severity: number | null; event_type: EventType | null; description: string | null; created_at: string; updated_at: string }>;
         pagination: { page: number; per_page: number; total: number; total_pages: number };
       }>(`/api/issues${queryString ? '?' + queryString : ''}`);
       return {
@@ -282,6 +287,7 @@ export const api = {
           date: i.date,
           title: i.title,
           severity: i.severity,
+          eventType: i.event_type,
           description: i.description,
           createdAt: i.created_at,
           updatedAt: i.updated_at,
@@ -290,21 +296,22 @@ export const api = {
       };
     },
     async get(id: number) {
-      const res = await request<{ id: number; date: string; title: string; severity: number; description: string | null; created_at: string; updated_at: string }>(`/api/issues/${id}`);
+      const res = await request<{ id: number; date: string; title: string; severity: number | null; event_type: EventType | null; description: string | null; created_at: string; updated_at: string }>(`/api/issues/${id}`);
       return {
         id: res.id,
         date: res.date,
         title: res.title,
         severity: res.severity,
+        eventType: res.event_type,
         description: res.description,
         createdAt: res.created_at,
         updatedAt: res.updated_at,
       };
     },
-    async create(data: { date: string; title: string; severity: number; description?: string }) {
+    async create(data: { date: string; title: string; severity?: number | null; event_type?: Exclude<EventType, 'legacy'> | null; description?: string | null }) {
       return request('/api/issues', { method: 'POST', body: JSON.stringify(data) });
     },
-    async update(id: number, data: { date?: string; title?: string; severity?: number; description?: string | null }) {
+    async update(id: number, data: { date?: string; title?: string; severity?: number | null; event_type?: EventType | null; description?: string | null }) {
       return request(`/api/issues/${id}`, { method: 'PUT', body: JSON.stringify(data) });
     },
     async delete(id: number) {

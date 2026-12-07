@@ -69,9 +69,9 @@ export default function TodayPage() {
 
   return (
     <div>
-      <div className="space-between mb-4">
-        <h1 className="h1">Today</h1>
-        <div className="row gap-4">
+      <div className="mb-4" style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <h1 className="sr-only">Today</h1>
+        <div className="row gap-4" style={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           <input
             type="date"
             value={date}

@@ -91,7 +91,7 @@ export default function HistoryPage() {
 
   return (
     <div>
-      <h1 className="h1 mb-4">Meal History</h1>
+      <h1 className="sr-only">Meal History</h1>
 
       <div className="card padded mb-4">
         <div className="space-between items-center">

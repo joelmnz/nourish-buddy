@@ -1,356 +1,100 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { TimelineEventDialog } from '../components/TimelineEventDialog';
+import { TimelineOverview } from '../components/TimelineOverview';
 import { api } from '../lib/api';
-import { getLocalDateString } from '../lib/date-utils';
-import type { Issue } from '../../../shared/types';
-import IssuesByDayBar from '../components/IssuesByDayBar';
+import type { EventType, Issue } from '../../../shared/types';
 
-interface IssueFormProps {
-  issue?: Issue;
-  onSave: () => void;
-  onCancel: () => void;
-}
-
-function IssueForm({ issue, onSave, onCancel }: IssueFormProps) {
-  const [date, setDate] = useState(issue?.date || getLocalDateString());
-  const [title, setTitle] = useState(issue?.title || '');
-  const [severity, setSeverity] = useState(issue?.severity?.toString() || '0');
-  const [description, setDescription] = useState(issue?.description || '');
-  const [submitting, setSubmitting] = useState(false);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!title || !date) return;
-
-    setSubmitting(true);
-    try {
-      const data = {
-        date,
-        title,
-        severity: parseInt(severity, 10),
-        description: description || undefined,
-      };
-
-      if (issue) {
-        await api.issues.update(issue.id, data);
-      } else {
-        await api.issues.create(data);
-      }
-      onSave();
-    } catch (error) {
-      console.error('Failed to save issue:', error);
-      alert('Failed to save issue');
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <div className="card padded mb-4">
-      <h2 className="h2">{issue ? 'Edit Issue' : 'New Issue'}</h2>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label htmlFor="date" className="text-sm text-muted mb-2">Date *</label>
-          <input
-            id="date"
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            required
-            className="input"
-          />
-        </div>
-        <div>
-          <label htmlFor="title" className="text-sm text-muted mb-2">Title *</label>
-          <input
-            id="title"
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            required
-            placeholder="Brief description of the issue"
-            className="input"
-            maxLength={255}
-          />
-        </div>
-        <div>
-          <label htmlFor="severity" className="text-sm text-muted mb-2">Severity * (0-5)</label>
-          <input
-            id="severity"
-            type="number"
-            min="0"
-            max="5"
-            value={severity}
-            onChange={(e) => setSeverity(e.target.value)}
-            required
-            className="input"
-          />
-        </div>
-        <div>
-          <label htmlFor="description" className="text-sm text-muted mb-2">Description</label>
-          <textarea
-            id="description"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Detailed notes (optional)"
-            className="input"
-            rows={4}
-            style={{ resize: 'vertical' }}
-          />
-        </div>
-        <div className="row gap-4">
-          <button type="submit" disabled={submitting} className={`btn ${submitting ? 'btn-ghost' : 'btn-primary'}`}>
-            {submitting ? 'Saving...' : 'Save'}
-          </button>
-          <button type="button" onClick={onCancel} className="btn btn-ghost">
-            Cancel
-          </button>
-        </div>
-      </form>
-    </div>
-  );
-}
+const labels: Record<EventType, string> = { appointment: 'Appointment', win: 'Win', hard_moment: 'Hard moment', observation: 'Observation', legacy: 'Legacy issue' };
+const displayDate = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', dateStyle: 'medium' });
+const compactDate = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'short', day: 'numeric' });
+const impactLabel = (severity: number | null) => severity === null ? 'Impact not scored' : `Impact ${severity}/5`;
 
 export default function IssuesPage() {
   const [issues, setIssues] = useState<Issue[]>([]);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
   const [totalPages, setTotalPages] = useState(0);
   const [total, setTotal] = useState(0);
   const [showForm, setShowForm] = useState(false);
-  const [editingIssue, setEditingIssue] = useState<Issue | undefined>();
-  const [days, setDays] = useState<number>(14);
-  const [totals, setTotals] = useState<Array<{ date: string; total: number }>>([]);
-
-  const loadIssues = useCallback(async () => {
-    try {
-      setLoading(true);
-      const data = await api.issues.list({ page, per_page: perPage, search: search || undefined });
-      setIssues(data.issues);
-      setTotalPages(data.pagination.total_pages);
-      setTotal(data.pagination.total);
-    } catch (error) {
-      console.error('Failed to load issues:', error);
-    } finally {
-      setLoading(false);
-    }
-  }, [page, perPage, search]);
+  const [tab, setTab] = useState<'history' | 'overview'>('history');
+  const newButtonRef = useRef<HTMLButtonElement>(null);
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const pendingSaveFocus = useRef(false);
+  const [settledList, setSettledList] = useState(0);
+  const [retainedQuery, setRetainedQuery] = useState('');
+  const [loadedQuery, setLoadedQuery] = useState('');
+  const [editing, setEditing] = useState<Issue>();
+  const [listError, setListError] = useState('');
+  const [listLoading, setListLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
+  const listQuery = JSON.stringify([page, perPage, search]);
+  const retainRows = retainedQuery === listQuery && loadedQuery === listQuery;
 
   useEffect(() => {
-    loadIssues();
-  }, [loadIssues]);
-
+    let active = true;
+    let adjustingPage = false;
+    setListLoading(true);
+    api.issues.list({ page, per_page: perPage, search }).then(data => {
+      if (!active) return;
+      const lastPage = Math.max(1, data.pagination.total_pages);
+      if (page > lastPage) { adjustingPage = true; setPage(lastPage); return; }
+      setIssues(data.issues); setTotalPages(data.pagination.total_pages); setTotal(data.pagination.total); setListError(''); setLoadedQuery(listQuery);
+    }).catch(() => { if (active) setListError('Could not load timeline entries. Check your connection and retry.'); }).finally(() => {
+      if (active && !adjustingPage) { setListLoading(false); setRetainedQuery(''); setSettledList(n => n + 1); }
+    });
+    return () => { active = false; };
+  }, [page, perPage, search, revision, listQuery]);
   useEffect(() => {
-    loadTotals(days);
-  }, [days]);
-
-  async function loadTotals(d: number) {
-    try {
-      const res = await api.stats.issuesByDay(d);
-      setTotals(res.totals);
-    } catch (error) {
-      console.error('Failed to load issue totals:', error);
-    }
+    if (!pendingSaveFocus.current) return;
+    pendingSaveFocus.current = false;
+    const opener = openerRef.current;
+    (opener?.isConnected ? opener : newButtonRef.current)?.focus({ preventScroll: true });
+  }, [settledList]);
+  function openForm(opener: HTMLButtonElement, issue?: Issue) {
+    openerRef.current = opener; setEditing(issue); setShowForm(true);
   }
-
-  function handleNewIssue() {
-    setEditingIssue(undefined);
-    setShowForm(true);
-  }
-
-  function handleEditIssue(issue: Issue) {
-    setEditingIssue(issue);
-    setShowForm(true);
-  }
-
-  function handleFormSave() {
+  function closeForm(saved = false) {
     setShowForm(false);
-    setEditingIssue(undefined);
-    loadIssues();
-    loadTotals(days);
-  }
-
-  function handleFormCancel() {
-    setShowForm(false);
-    setEditingIssue(undefined);
-  }
-
-  async function handleDeleteIssue(issue: Issue) {
-    if (!confirm(`Delete issue "${issue.title}"?`)) return;
-
-    try {
-      await api.issues.delete(issue.id);
-      loadIssues();
-      loadTotals(days);
-    } catch (error) {
-      console.error('Failed to delete issue:', error);
-      alert('Failed to delete issue');
+    if (saved) {
+      pendingSaveFocus.current = true;
+      setRetainedQuery(listQuery);
+      refresh();
+      return;
     }
+    requestAnimationFrame(() => {
+      const opener = openerRef.current;
+      (opener?.isConnected ? opener : newButtonRef.current)?.focus({ preventScroll: true });
+    });
   }
-
-  function handleSearchChange(value: string) {
-    setSearch(value);
-    setPage(1); // Reset to first page on search
+  function refresh() { setRevision(n => n + 1); }
+  async function remove(issue: Issue) {
+    if (!confirm(`Delete event "${issue.title}"?`)) return;
+    try { await api.issues.delete(issue.id); refresh(); } catch { setListError('Could not delete event. Check your connection and retry.'); }
   }
-
-  function handlePerPageChange(value: number) {
-    setPerPage(value);
-    setPage(1); // Reset to first page when changing page size
-  }
-
-  if (loading && issues.length === 0) {
-    return <div className="text-muted">Loading...</div>;
-  }
-
-  return (
-    <div>
-      <h1 className="h1 mb-4">Issues</h1>
-
-      <div className="card padded mb-4">
-        <div className="space-between items-center">
-          <div className="row">
-            <div className="font-medium mr-3">Issue severity per day</div>
-            <div className="row">
-              <label className="text-sm text-muted mr-2" htmlFor="daysInput">Days</label>
-              <input
-                id="daysInput"
-                type="number"
-                min={1}
-                max={365}
-                value={days}
-                onChange={(e) => {
-                  const val = parseInt(e.target.value, 10);
-                  if (!isNaN(val)) setDays(Math.max(1, Math.min(365, val)));
-                }}
-                className="input"
-                style={{ width: 96 }}
-              />
-            </div>
-          </div>
-        </div>
-        <div className="mt-4">
-          <IssuesByDayBar totals={totals} />
-        </div>
-      </div>
-
-      {showForm ? (
-        <IssueForm
-          issue={editingIssue}
-          onSave={handleFormSave}
-          onCancel={handleFormCancel}
-        />
-      ) : (
-        <>
-          <div className="card padded mb-4">
-            <div className="row gap-4" style={{ alignItems: 'end' }}>
-              <div style={{ flex: 1 }}>
-                <label htmlFor="search" className="text-sm text-muted mb-2">Search</label>
-                <input
-                  id="search"
-                  type="text"
-                  value={search}
-                  onChange={(e) => handleSearchChange(e.target.value)}
-                  placeholder="Search title or description..."
-                  className="input"
-                />
-              </div>
-              <button onClick={handleNewIssue} className="btn btn-primary">
-                New Issue
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <div className="card">
-              {issues.length === 0 ? (
-                <div className="padded center text-muted">
-                  {search ? 'No issues found matching your search.' : 'No issues yet. Create your first issue above!'}
-                </div>
-              ) : (
-                <table className="table">
-                  <thead className="thead">
-                    <tr>
-                      <th className="th text-muted">Date</th>
-                      <th className="th text-muted">Title</th>
-                      <th className="th text-muted">Severity</th>
-                      <th className="th text-muted text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {issues.map((issue) => (
-                      <tr
-                        key={issue.id}
-                        className="tr"
-                        style={{ cursor: 'pointer' }}
-                        onClick={() => handleEditIssue(issue)}
-                      >
-                        <td className="td">
-                          {new Date(issue.date).toLocaleDateString('en-US', {
-                            weekday: 'short',
-                            month: 'short',
-                            day: 'numeric',
-                            year: 'numeric',
-                          })}
-                        </td>
-                        <td className="td">{issue.title}</td>
-                        <td className="td">{issue.severity}</td>
-                        <td className="td text-right" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            onClick={() => handleDeleteIssue(issue)}
-                            className="btn btn-danger text-sm"
-                          >
-                            Delete
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-
-            {totalPages > 1 && (
-              <div className="card padded mt-4">
-                <div className="row gap-4" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div className="row gap-2" style={{ alignItems: 'center' }}>
-                    <span className="text-sm text-muted">Per page:</span>
-                    <select
-                      value={perPage}
-                      onChange={(e) => handlePerPageChange(parseInt(e.target.value, 10))}
-                      className="input"
-                      style={{ width: 80 }}
-                    >
-                      <option value="10">10</option>
-                      <option value="25">25</option>
-                      <option value="50">50</option>
-                    </select>
-                  </div>
-                  <div className="row gap-2" style={{ alignItems: 'center' }}>
-                    <button
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      disabled={page === 1}
-                      className="btn btn-ghost text-sm"
-                    >
-                      Previous
-                    </button>
-                    <span className="text-sm text-muted">
-                      Page {page} of {totalPages} ({total} total)
-                    </span>
-                    <button
-                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                      disabled={page === totalPages}
-                      className="btn btn-ghost text-sm"
-                    >
-                      Next
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        </>
-      )}
+  return <div className="timeline-page">
+    <h1 className="sr-only">Timeline</h1>
+    {showForm && <TimelineEventDialog issue={editing} onCancel={() => closeForm()} onSave={() => closeForm(true)} />}
+    <div className="timeline-tabs mb-4" role="tablist" aria-label="Timeline views" onKeyDown={e => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+      e.preventDefault();
+      const next = e.key === 'Home' ? 'history' : e.key === 'End' ? 'overview' : tab === 'history' ? 'overview' : 'history';
+      setTab(next);
+      document.getElementById(`timeline-tab-${next}`)?.focus();
+    }}>
+      {(['history', 'overview'] as const).map(name => <button key={name} id={`timeline-tab-${name}`} role="tab" aria-selected={tab === name} aria-controls={`timeline-panel-${name}`} tabIndex={tab === name ? 0 : -1} className="btn btn-ghost" onClick={() => setTab(name)}>{name === 'history' ? 'History' : 'Overview'}</button>)}
     </div>
-  );
+    <div id="timeline-panel-overview" role="tabpanel" aria-labelledby="timeline-tab-overview" hidden={tab !== 'overview'}>
+    {tab === 'overview' && <TimelineOverview revision={revision} />}
+    </div>
+    <div id="timeline-panel-history" role="tabpanel" aria-labelledby="timeline-tab-history" hidden={tab !== 'history'}>
+      <div className="timeline-toolbar mb-4">
+        <div className="timeline-search"><label htmlFor="search">Search title or description</label><input id="search" className="input" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></div>
+        <button ref={newButtonRef} className="btn btn-primary" onClick={e => openForm(e.currentTarget)}>New event</button>
+      </div>
+      {listError && <p role="alert">{listError} <button className="btn btn-ghost" onClick={refresh}>Retry</button></p>}
+      <div className="card">{listLoading && !retainRows ? <p className="padded">Loading timeline…</p> : listError ? null : loadedQuery !== listQuery ? <p className="padded">Loading timeline…</p> : issues.length === 0 ? <p className="padded">No entries found.</p> : <div className="timeline-table-wrap"><table className="table timeline-table timeline-history-table"><thead><tr><th>Date</th><th>Title</th><th>Type</th><th>Impact</th><th>Actions</th></tr></thead><tbody>{issues.map(issue => <tr key={issue.id}><td className="timeline-col-date"><span className="timeline-date-full">{displayDate(issue.date)}</span><time className="timeline-date-compact" dateTime={issue.date} aria-hidden="true">{compactDate(issue.date)}</time></td><td>{issue.title}{issue.description && <p>{issue.description}</p>}<span className="timeline-mobile-meta">{issue.eventType ? labels[issue.eventType] : 'Not specified'} · {impactLabel(issue.severity)}</span></td><td>{issue.eventType ? labels[issue.eventType] : 'Not specified'}</td><td>{issue.severity ?? '—'}</td><td className="timeline-col-actions"><button className="btn btn-ghost" onClick={e => openForm(e.currentTarget, issue)}>Edit</button> <button className="btn btn-danger" onClick={() => void remove(issue)}>Delete</button></td></tr>)}</tbody></table></div>}</div>
+      <div className="card padded mt-4"><label htmlFor="per-page">Per page</label> <select id="per-page" value={perPage} onChange={e => { setPerPage(Number(e.target.value)); setPage(1); }}><option>10</option><option>25</option><option>50</option></select> <button className="btn btn-ghost" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Previous</button> Page {page} of {Math.max(1, totalPages)} ({total} total) <button className="btn btn-ghost" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>Next</button></div>
+    </div>
+  </div>;
 }

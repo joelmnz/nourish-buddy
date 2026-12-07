@@ -131,7 +131,7 @@ export default function WeightsPage() {
 
   return (
     <div>
-      <h1 className="h1 mb-4">Weight History</h1>
+      <h1 className="sr-only">Weight History</h1>
 
       <div ref={formRef} className="card padded mb-4">
         <h2 className="h2">{editingDate ? 'Edit Weight' : 'Add/Update Weight'}</h2>
