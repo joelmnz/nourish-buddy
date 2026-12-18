@@ -200,6 +200,13 @@ export const api = {
   },
 
   export: {
+    async issues() {
+      const response = await fetch(`${API_BASE}/api/export/issues.jsonl`, {
+        credentials: 'include',
+      });
+      if (!response.ok) throw new Error(response.status === 401 ? 'Your session has expired. Sign in again and retry.' : 'Unable to export timeline history. Please try again.');
+      return response.blob();
+    },
     async meals() {
       const response = await fetch(`${API_BASE}/api/export/meals.csv`, {
         credentials: 'include',

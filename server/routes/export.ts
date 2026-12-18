@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { getDb } from '../db/index.ts';
-import { mealLogs, weights } from '../db/schema.ts';
+import { issues, mealLogs, weights } from '../db/schema.ts';
 import { requireAuth } from '../middleware/auth.ts';
 import { desc } from 'drizzle-orm';
 import { getLocalDateString } from '../utils/date-utils.ts';
@@ -13,6 +13,25 @@ type Variables = {
 export const exportRoutes = new Hono<{ Variables: Variables }>();
 
 exportRoutes.use('*', requireAuth);
+
+exportRoutes.get('/issues.jsonl', async (c) => {
+  const db = await getDb();
+  const records = await db.select({
+    id: issues.id,
+    date: issues.date,
+    title: issues.title,
+    severity: issues.severity,
+    eventType: issues.eventType,
+    description: issues.description,
+    createdAt: issues.createdAt,
+    updatedAt: issues.updatedAt,
+  }).from(issues).orderBy(desc(issues.date), desc(issues.id));
+
+  c.header('Content-Type', 'application/x-ndjson; charset=utf-8');
+  c.header('Content-Disposition', `attachment; filename="nourish-buddy-issues-${getLocalDateString()}.jsonl"`);
+  c.header('Cache-Control', 'no-store');
+  return c.body(records.length ? records.map((record) => JSON.stringify(record)).join('\n') + '\n' : '');
+});
 
 exportRoutes.get('/meals.csv', async (c) => {
   const db = await getDb();

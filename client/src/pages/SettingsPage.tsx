@@ -44,7 +44,8 @@ export default function SettingsPage() {
   const [settings, setSettings] = useState<{ remindersEnabled: boolean; timeFormat: TimeFormat; firstDayOfWeek: number; goalKg: number | null } | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [exporting, setExporting] = useState<'meals' | 'weights' | null>(null);
+  const [exporting, setExporting] = useState<'meals' | 'weights' | 'issues' | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [testingPush, setTestingPush] = useState(false);
   const [mealSlots, setMealSlots] = useState<Array<{ slotKey: string; orderIndex: number; time24h: string; name: string; notes: string | null }>>([]);
   const [slotChanges, setSlotChanges] = useState(false);
@@ -185,20 +186,22 @@ export default function SettingsPage() {
     }
   }
 
-  async function exportData(type: 'meals' | 'weights') {
+  async function exportData(type: 'meals' | 'weights' | 'issues') {
     setExporting(type);
+    setExportError(null);
     try {
-      const blob = type === 'meals' ? await api.export.meals() : await api.export.weights();
+      const blob = await api.export[type]();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `nourish-buddy-${type}-${getLocalDateString()}.csv`;
+      a.download = `nourish-buddy-${type}-${getLocalDateString()}.${type === 'issues' ? 'jsonl' : 'csv'}`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch (error) {
       console.error(`Failed to export ${type}:`, error);
+      setExportError(type === 'issues' && error instanceof Error ? error.message : 'Export failed. Please try again.');
     } finally {
       setExporting(null);
     }
@@ -634,6 +637,7 @@ export default function SettingsPage() {
 
       <div className="card padded mb-4">
         <h2 className="h2">Export Data</h2>
+        {exportError && <p role="alert">{exportError}</p>}
         <div className="space-between mt-3">
           <div>
             <div className="font-medium">Meal History</div>
@@ -641,7 +645,7 @@ export default function SettingsPage() {
           </div>
           <button
             onClick={() => exportData('meals')}
-            disabled={exporting === 'meals'}
+            disabled={exporting !== null}
             className={`btn ${exporting === 'meals' ? 'btn-ghost' : 'btn-primary'}`}
           >
             {exporting === 'meals' ? 'Exporting...' : 'Export'}
@@ -655,10 +659,24 @@ export default function SettingsPage() {
           </div>
           <button
             onClick={() => exportData('weights')}
-            disabled={exporting === 'weights'}
+            disabled={exporting !== null}
             className={`btn ${exporting === 'weights' ? 'btn-ghost' : 'btn-primary'}`}
           >
             {exporting === 'weights' ? 'Exporting...' : 'Export'}
+          </button>
+        </div>
+
+        <div className="space-between mt-3">
+          <div>
+            <div className="font-medium">Timeline History</div>
+            <div className="text-sm text-muted">Export all timeline events to JSONL</div>
+          </div>
+          <button
+            onClick={() => exportData('issues')}
+            disabled={exporting !== null}
+            className={`btn ${exporting === 'issues' ? 'btn-ghost' : 'btn-primary'}`}
+          >
+            {exporting === 'issues' ? 'Exporting...' : 'Export'}
           </button>
         </div>
       </div>
